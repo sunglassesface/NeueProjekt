@@ -1803,9 +1803,9 @@
   </div>
 
 <!-- ==================== MODAL 0: USER ENTRY ==================== -->
-<div class="modal-backdrop" id="welcomeUserModal">
+<div class="modal-backdrop open" id="welcomeUserModal">
   <div class="modal-card">
-    <div id="userNameStep">
+    <div id="userNameStep" style="display:none;">
       <h3>👋 Willkommen!</h3>
       <div class="nav-actions" style="margin:8px 0 12px;">
         <button class="btn-pri de" id="registerModeBtn" onclick="setUserEntryMode('register')">Neues Konto</button>
@@ -1829,7 +1829,7 @@
         <button class="btn-sec de" id="cancelVerificationBtn" style="display:none;" onclick="cancelPendingVerification()">Anfrage abbrechen</button>
       </div>
     </div>
-    <div id="adminLoginStep" style="display:none;">
+    <div id="adminLoginStep" style="display:block;">
       <h3>🛡️ Administrator</h3>
       <p class="de">Administrator-ID und Passwort eingeben:</p>
       <input type="text" class="de-input" id="adminIdInput" placeholder="Administrator-ID" inputmode="numeric" value="1" autocomplete="username" style="margin-bottom:10px;">
@@ -5835,8 +5835,9 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   // Always show the sign-in gate on a fresh page load.
   // The learning interface remains behind this modal until authentication succeeds.
-  document.getElementById('userNameStep').style.display = 'block';
-  document.getElementById('adminLoginStep').style.display = 'none';
+  // Keep the administrator sign-in form visible as the initial screen.
+  document.getElementById('userNameStep').style.display = 'none';
+  document.getElementById('adminLoginStep').style.display = 'block';
   document.getElementById('welcomeUserModal').classList.add('open');
 });
 </script>
