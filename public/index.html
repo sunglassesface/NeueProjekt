@@ -2076,7 +2076,7 @@ async function apiRequest(path, options={}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
   try {
-    const response = await fetch(API_BASE + path, { credentials:'include', ...options, signal:controller.signal,
+    const response = await fetch(API_BASE + path, { credentials:'include', cache:'no-store', ...options, signal:controller.signal,
       headers:{'Content-Type':'application/json', ...(options.headers||{})},
       body: options.body && typeof options.body !== 'string' ? JSON.stringify(options.body) : options.body });
     const payload = await response.json().catch(()=>({}));
@@ -2416,17 +2416,27 @@ async function refreshAdminVerificationRequests() {
       box.innerHTML = '<p class="de" style="text-align:center;padding:18px;">هنوز هیچ درخواست تأییدی در پایگاه داده ثبت نشده است.</p>';
       return;
     }
-    box.innerHTML = '<p class="de" style="font-size:12px;color:var(--text-muted);text-align:center;">درخواست‌های در انتظار: '+pending+'</p>' + requests.map(r => `
+    box.innerHTML = '<p class="de" style="font-size:12px;color:var(--text-muted);text-align:center;">درخواست‌های در انتظار: '+pending+'</p>' + requests.map(r => {
+      const requestId = String(r.id || '');
+      const firstName = r.firstName ?? r.first_name ?? '';
+      const lastName = r.lastName ?? r.last_name ?? '';
+      const userId = r.userId ?? r.user_id ?? '';
+      const code = String(r.code ?? '');
+      const createdAt = r.createdAt ?? r.created_at ?? '';
+      const mode = r.mode || 'register';
+      const status = r.status || 'pending';
+      return `
       <div class="lesson-box" style="margin:8px 0;padding:12px;">
-        <div style="font-weight:800;">${escapeHTML((r.firstName||'')+' '+(r.lastName||''))}</div>
-        <div class="de" style="font-size:12px;color:var(--text-muted);">${r.mode === 'login' ? 'حساب موجود · شناسه '+escapeHTML(String(r.userId||'')) : 'ثبت‌نام جدید'}</div>
-        <div class="de" style="font-size:25px;letter-spacing:5px;color:var(--gold-light);text-align:center;margin:8px 0;">${escapeHTML(String(r.code||''))}</div>
-        <div class="de" style="font-size:11px;">وضعیت: ${r.status === 'approved' ? 'تأیید شده' : 'در انتظار تأیید'} · ${escapeHTML(String(r.createdAt||''))}</div>
+        <div style="font-weight:800;">${escapeHTML(String(firstName)+' '+String(lastName))}</div>
+        <div class="de" style="font-size:12px;color:var(--text-muted);">${mode === 'login' ? 'حساب موجود · شناسه '+escapeHTML(String(userId)) : 'ثبت‌نام جدید'}</div>
+        <div class="de" style="font-size:25px;letter-spacing:5px;color:var(--gold-light);text-align:center;margin:8px 0;">${escapeHTML(code || 'کد موجود نیست')}</div>
+        <div class="de" style="font-size:11px;">وضعیت: ${status === 'approved' ? 'تأیید شده' : 'در انتظار تأیید'} · ${escapeHTML(String(createdAt))}</div>
         <div class="nav-actions" style="margin-top:8px;">
-          <button class="btn-pri de" onclick="approveVerificationRequest('${r.id}')">تأیید مستقیم</button>
-          <button class="btn-sec de" onclick="deleteVerificationRequest('${r.id}')">حذف درخواست</button>
+          <button class="btn-pri de" onclick="approveVerificationRequest('${requestId}')">تأیید مستقیم</button>
+          <button class="btn-sec de" onclick="deleteVerificationRequest('${requestId}')">حذف درخواست</button>
         </div>
-      </div>`).join('');
+      </div>`;
+    }).join('');
   } catch(e) {
     box.innerHTML = '<div style="color:#fda4af;padding:12px;text-align:center;">خطا در دریافت درخواست‌ها: '+escapeHTML(e.message)+'<br><button class="btn-sec" onclick="refreshAdminVerificationRequests()">تلاش دوباره</button></div>';
   } finally {
