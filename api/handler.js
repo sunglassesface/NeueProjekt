@@ -462,7 +462,7 @@ export default async function handler(req, res) {
       if (!/^[a-f0-9]{36}$/.test(id)) throw fail('شناسه درخواست معتبر نیست.');
       const record = await getVerification(req.env.DB, id);
       if (!record) throw fail('درخواست پیدا نشد.', 404);
-      await req.env.DB.prepare("UPDATE verification_requests SET status='approved', approved_at=? WHERE id=?").bind(new Date().toISOString(), id).run();
+      await req.env.DB.prepare("UPDATE access_code_requests SET status='approved', approved_at=? WHERE id=?").bind(new Date().toISOString(), id).run();
       return json(res, 200, { ok:true });
     }
 
