@@ -37,143 +37,106 @@ function getSession(req) {
   const item = (req.headers.cookie || '').split(';').map(v => v.trim()).find(v => v.startsWith(`${COOKIE}=`));
   return item ? verify(item.slice(COOKIE.length + 1)) : null;
 }
-const redisEnv = () => ({
-  url: process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL,
-  token: process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN
-});
-async function redis(command, ...args) {
-  const { url, token } = redisEnv();
-  if (!url || !token) throw new Error('Server configuration is missing: KV_REST_API_URL / KV_REST_API_TOKEN');
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 10000);
-  let response;
-  try {
-    response = await fetch(url.replace(/\/$/, ''), {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify([command, ...args.map(v => String(v))]),
-      signal: controller.signal
-    });
-  } catch (error) {
-    if (error.name === 'AbortError') throw new Error('اتصال به پایگاه داده بیش از ۱۰ ثانیه طول کشید. دوباره تلاش کنید.');
-    throw error;
-  } finally { clearTimeout(timeout); }
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok || payload.error) throw new Error('Redis request failed');
-  return payload.result;
+function normalizeRow(row) {
+  if (!row) return row;
+  if (typeof row.data === 'string') { try { row.data = JSON.parse(row.data); } catch { row.data = {}; } }
+  if ('locked' in row) row.locked = !!row.locked;
+  return row;
 }
-const userKey = id => `izin:user:${id}`;
-const serialKey = serial => `izin:serial:${serial}`;
-const nameKey = (first, last) => `izin:name:${String(first).trim().toLocaleLowerCase()}|${String(last).trim().toLocaleLowerCase()}`;
-async function getUser(id) {
-  const raw = await redis('GET', userKey(id));
-  if (!raw) return null;
-  try { return JSON.parse(raw); } catch { return null; }
-}
-async function allUsers() {
-  const ids = await redis('SMEMBERS', 'izin:users') || [];
-  const rows = await Promise.all(ids.map(getUser));
-  return rows.filter(Boolean);
-}
-async function putUser(user, oldUser = null) {
-  if (oldUser) {
-    if (String(oldUser.serial).trim() !== String(user.serial).trim()) {
-      const reserved = await redis('SET', serialKey(String(user.serial).trim()), user.id, 'NX');
-      if (reserved !== 'OK') throw Object.assign(new Error('serial conflict'), { dbCode: '23505', dbMessage: 'serial unique' });
-      await redis('DEL', serialKey(String(oldUser.serial).trim()));
-    }
-    if (nameKey(oldUser.first_name, oldUser.last_name) !== nameKey(user.first_name, user.last_name)) {
-      const reserved = await redis('SET', nameKey(user.first_name, user.last_name), user.id, 'NX');
-      if (reserved !== 'OK') throw Object.assign(new Error('name conflict'), { dbCode: '23505', dbMessage: 'name unique' });
-      await redis('DEL', nameKey(oldUser.first_name, oldUser.last_name));
-    }
-    if (Number(oldUser.id) !== Number(user.id)) {
-      await redis('SET', serialKey(String(user.serial).trim()), user.id);
-      await redis('SET', nameKey(user.first_name, user.last_name), user.id);
-      await redis('DEL', userKey(oldUser.id));
-      await redis('SREM', 'izin:users', oldUser.id);
-    }
-  } else {
-    const serialReserved = await redis('SET', serialKey(String(user.serial).trim()), user.id, 'NX');
-    if (serialReserved !== 'OK') throw Object.assign(new Error('serial conflict'), { dbCode: '23505', dbMessage: 'serial unique' });
-    const nameReserved = await redis('SET', nameKey(user.first_name, user.last_name), user.id, 'NX');
-    if (nameReserved !== 'OK') {
-      await redis('DEL', serialKey(String(user.serial).trim()));
-      throw Object.assign(new Error('name conflict'), { dbCode: '23505', dbMessage: 'name unique' });
-    }
+function sqlError(error) {
+  const message = String(error?.message || error);
+  if (/UNIQUE constraint failed/i.test(message)) {
+    const field = /app_users\.serial/i.test(message) ? 'serial' : 'name';
+    throw Object.assign(new Error(field + ' conflict'), { dbCode: '23505', dbMessage: field + ' unique' });
   }
-  user.updated_at = new Date().toISOString();
-  await redis('SET', userKey(user.id), JSON.stringify(user));
-  await redis('SADD', 'izin:users', user.id);
-  return user;
+  throw error;
 }
-async function db(path, options = {}) {
+async function getUser(d1, id) {
+  return normalizeRow(await d1.prepare('SELECT * FROM app_users WHERE id = ?').bind(Number(id)).first());
+}
+async function db(d1, path, options = {}) {
+  if (!d1) throw new Error('Cloudflare D1 binding DB is not configured.');
   const [resource, query = ''] = String(path).split('?');
   const params = new URLSearchParams(query);
   const method = options.method || 'GET';
   const body = options.body ? JSON.parse(options.body) : {};
-  if (resource === 'app_users') {
-    if (method === 'POST') {
-      let id = Number(await redis('INCR', 'izin:user-sequence'));
-      while (await getUser(id)) id = Number(await redis('INCR', 'izin:user-sequence'));
-      const now = new Date().toISOString();
-      const user = { id, serial: String(body.serial).trim(), first_name: body.first_name, last_name: body.last_name, role: 'user', locked: false, data: body.data || {}, created_at: now, updated_at: now };
-      await putUser(user);
-      return [user];
-    }
-    let rows = await allUsers();
-    for (const [key, value] of params.entries()) {
-      const match = value.match(/^eq\.(.*)$/);
-      if (!match) continue;
-      const expected = decodeURIComponent(match[1]);
-      if (key === 'id') rows = rows.filter(u => Number(u.id) === Number(expected));
-      else if (key === 'serial') rows = rows.filter(u => String(u.serial).trim() === expected);
-      else if (key === 'locked') rows = rows.filter(u => String(u.locked) === expected);
-    }
-    if (method === 'PATCH') {
-      for (const oldUser of rows) {
-        const next = { ...oldUser, ...body };
-        if (body.id !== undefined) next.id = Number(body.id);
-        await putUser(next, oldUser);
-      }
-      return rows.map(u => ({ ...u, ...body }));
-    }
-    if (method === 'DELETE') {
-      for (const user of rows) {
-        await redis('DEL', userKey(user.id), serialKey(String(user.serial).trim()), nameKey(user.first_name, user.last_name));
-        await redis('SREM', 'izin:users', user.id);
-      }
-      return rows;
-    }
-    const order = params.get('order');
-    if (order === 'id.asc') rows.sort((a,b) => Number(a.id)-Number(b.id));
-    const limit = Number(params.get('limit'));
-    if (limit > 0) rows = rows.slice(0, limit);
-    const select = params.get('select');
-    if (select && select !== '*') {
-      const fields = select.split(',').map(v => v.trim());
-      rows = rows.map(row => Object.fromEntries(fields.filter(f => f in row).map(f => [f,row[f]])));
-    }
-    return rows;
-  }
   if (resource === 'app_settings') {
     if (method === 'POST') {
-      await redis('HSET', 'izin:settings', body.key, String(body.value));
-      return [{ key: body.key, value: String(body.value) }];
+      await d1.prepare('INSERT INTO app_settings (key, value) VALUES (?, ?)').bind(String(body.key), String(body.value)).run();
+      return [{ key: String(body.key), value: String(body.value) }];
     }
-    const keyFilter = params.get('key')?.replace(/^eq\./, '');
+    const key = params.get('key')?.replace(/^eq\./, '');
     if (method === 'PATCH') {
-      if (keyFilter) await redis('HSET', 'izin:settings', decodeURIComponent(keyFilter), String(body.value));
+      if (key !== undefined && key !== null) await d1.prepare('UPDATE app_settings SET value = ? WHERE key = ?').bind(String(body.value), key).run();
       return [];
     }
-    if (keyFilter) {
-      const key = decodeURIComponent(keyFilter);
-      const value = await redis('HGET', 'izin:settings', key);
-      return value === null ? [] : [{ key, value }];
+    if (key !== undefined && key !== null) {
+      const row = await d1.prepare('SELECT key, value FROM app_settings WHERE key = ?').bind(key).first();
+      return row ? [row] : [];
     }
     return [];
   }
-  throw new Error('Unsupported Redis data operation');
+  if (resource !== 'app_users') throw new Error('Unsupported D1 data operation');
+  const allowed = new Set(['id','serial','first_name','last_name','role','locked','data','created_at','updated_at']);
+  const filters = [], values = [];
+  for (const [key, value] of params.entries()) {
+    if (!allowed.has(key)) continue;
+    const match = value.match(/^eq\.(.*)$/);
+    if (!match) continue;
+    filters.push(key + ' = ?');
+    values.push(key === 'id' ? Number(match[1]) : key === 'locked' ? (match[1] === 'true' ? 1 : 0) : match[1]);
+  }
+  const where = filters.length ? ' WHERE ' + filters.join(' AND ') : '';
+  if (method === 'POST') {
+    const now = new Date().toISOString();
+    try {
+      const row = await d1.prepare('INSERT INTO app_users (serial, first_name, last_name, role, locked, data, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?) RETURNING *')
+        .bind(String(body.serial).trim(), body.first_name, body.last_name, body.role || 'user', JSON.stringify(body.data || {}), now, now).first();
+      return [normalizeRow(row)];
+    } catch (error) { sqlError(error); }
+  }
+  if (method === 'PATCH') {
+    const result = await d1.prepare('SELECT * FROM app_users' + where).bind(...values).all();
+    const rows = (result.results || []).map(normalizeRow);
+    const patch = { ...body };
+    if ('data' in patch) patch.data = JSON.stringify(patch.data || {});
+    if ('locked' in patch) patch.locked = patch.locked ? 1 : 0;
+    if ('id' in patch) patch.id = Number(patch.id);
+    const keys = Object.keys(patch).filter(k => allowed.has(k) && k !== 'created_at');
+    if (!keys.length) return rows;
+    for (const row of rows) {
+      const sets = keys.map(k => k + ' = ?'), binds = keys.map(k => patch[k]);
+      if (!keys.includes('updated_at')) { sets.push('updated_at = ?'); binds.push(new Date().toISOString()); }
+      binds.push(row.id);
+      try { await d1.prepare('UPDATE app_users SET ' + sets.join(', ') + ' WHERE id = ?').bind(...binds).run(); }
+      catch (error) { sqlError(error); }
+    }
+    return rows.map(row => normalizeRow({ ...row, ...body }));
+  }
+  if (method === 'DELETE') {
+    const result = await d1.prepare('SELECT * FROM app_users' + where).bind(...values).all();
+    const rows = (result.results || []).map(normalizeRow);
+    await d1.prepare('DELETE FROM app_users' + where).bind(...values).run();
+    return rows;
+  }
+  const order = params.get('order') === 'id.asc' ? ' ORDER BY id ASC' : '';
+  const limit = Number(params.get('limit'));
+  const limitSql = limit > 0 ? ' LIMIT ' + Math.min(limit, 1000) : '';
+  const result = await d1.prepare('SELECT * FROM app_users' + where + order + limitSql).bind(...values).all();
+  let rows = (result.results || []).map(normalizeRow);
+  const select = params.get('select');
+  if (select && select !== '*') {
+    const fields = select.split(',').map(v => v.trim()).filter(f => allowed.has(f));
+    rows = rows.map(row => Object.fromEntries(fields.filter(f => f in row).map(f => [f, row[f]])));
+  }
+  return rows;
+}
+async function getVerification(d1, id) {
+  const row = await d1.prepare('SELECT * FROM verification_requests WHERE id = ?').bind(id).first();
+  return row ? { id:row.id, mode:row.mode, firstName:row.first_name, lastName:row.last_name, userId:row.user_id, code:row.code, status:row.status, createdAt:row.created_at, approvedAt:row.approved_at } : null;
+}
+async function deleteVerification(d1, id) {
+  await d1.prepare('DELETE FROM verification_requests WHERE id = ?').bind(id).run();
 }
 const hashPassword = password => scryptSync(String(password), env('PASSWORD_PEPPER'), 64).toString('hex');
 function passwordMatches(password, storedHash) {
@@ -188,21 +151,21 @@ function constantTimeTextEquals(a, b) {
   const right = Buffer.from(String(b || ''), 'utf8');
   return left.length === right.length && left.length > 0 && timingSafeEqual(left, right);
 }
-async function readSetting(key) {
-  const rows = await db(`app_settings?select=value&key=eq.${encodeURIComponent(key)}&limit=1`);
+async function readSetting(d1, key) {
+  const rows = await db(d1, `app_settings?select=value&key=eq.${encodeURIComponent(key)}&limit=1`);
   return rows[0]?.value ?? null;
 }
-async function writeSetting(key, value) {
-  const rows = await db(`app_settings?select=key&key=eq.${encodeURIComponent(key)}&limit=1`);
-  if (rows.length) await db(`app_settings?key=eq.${encodeURIComponent(key)}`, { method: 'PATCH', body: JSON.stringify({ value: String(value) }) });
-  else await db('app_settings', { method: 'POST', body: JSON.stringify({ key, value: String(value) }) });
+async function writeSetting(d1, key, value) {
+  const rows = await db(d1, `app_settings?select=key&key=eq.${encodeURIComponent(key)}&limit=1`);
+  if (rows.length) await db(d1, `app_settings?key=eq.${encodeURIComponent(key)}`, { method: 'PATCH', body: JSON.stringify({ value: String(value) }) });
+  else await db(d1, 'app_settings', { method: 'POST', body: JSON.stringify({ key, value: String(value) }) });
 }
-async function requireSession(req, adminOnly = false) {
+async function requireSession(req, d1, adminOnly = false) {
   const claims = getSession(req);
   if (!claims) throw fail('ابتدا وارد حساب شوید.', 401);
   if (adminOnly && claims.role !== 'admin') throw fail('دسترسی مدیر لازم است.', 403);
   if (claims.role !== 'admin') {
-    const users = await db(`app_users?select=id,locked&id=eq.${Number(claims.uid)}&limit=1`);
+    const users = await db(d1, `app_users?select=id,locked&id=eq.${Number(claims.uid)}&limit=1`);
     if (!users[0] || users[0].locked) throw fail('این حساب فعال نیست. دوباره وارد شوید.', 401);
   }
   return claims;
@@ -226,8 +189,8 @@ function safeDemoConfig(value) {
   for (const [key, val] of Object.entries(overrides)) if (/^[a-z0-9-]{1,60}$/i.test(key) && typeof val === 'boolean') clean[key] = val;
   return { demoMode: !!src.demoMode, demoOverrides: clean };
 }
-async function getDemoConfig() {
-  const raw = await readSetting('global_demo_config');
+async function getDemoConfig(d1) {
+  const raw = await readSetting(d1, 'global_demo_config');
   try { return safeDemoConfig(raw ? JSON.parse(raw) : null); } catch { return safeDemoConfig(null); }
 }
 
@@ -241,8 +204,8 @@ export default async function handler(req, res) {
 
     if (path === '/health' && req.method === 'GET') {
       // A minimal, non-sensitive readiness check. It never returns environment values.
-      await db('app_users?select=id&limit=1');
-      return json(res, 200, { ok: true, storage: 'redis' });
+      await db(req.env.DB, 'app_users?select=id&limit=1');
+      return json(res, 200, { ok: true, storage: 'd1' });
     }
 
     if (path === '/auth/request-code' && req.method === 'POST') {
@@ -252,34 +215,30 @@ export default async function handler(req, res) {
         const { firstName, lastName } = req.body || {};
         if (!validName(firstName) || !validName(lastName)) throw fail('نام و نام خانوادگی الزامی است.');
         const first = firstName.trim(), last = lastName.trim();
-        if (await redis('GET', nameKey(first, last))) throw fail('این نام و نام خانوادگی قبلاً ثبت شده است. برای ورود از شناسه و سریال استفاده کنید.', 409);
+        if (await req.env.DB.prepare('SELECT id FROM app_users WHERE lower(first_name)=lower(?) AND lower(last_name)=lower(?) LIMIT 1').bind(first, last).first()) throw fail('این نام و نام خانوادگی قبلاً ثبت شده است. برای ورود از شناسه و سریال استفاده کنید.', 409);
         request = { mode, firstName:first, lastName:last };
       } else {
         const { id, serial } = req.body || {};
         if (!/^\d+$/.test(String(id || '')) || !validSerial(serial)) throw fail('شناسه یا سریال نادرست است.', 401);
-        const rows = await db(`app_users?select=id,locked&id=eq.${Number(id)}&serial=eq.${encodeURIComponent(String(serial))}&limit=1`);
+        const rows = await db(req.env.DB, `app_users?select=id,locked&id=eq.${Number(id)}&serial=eq.${encodeURIComponent(String(serial))}&limit=1`);
         if (!rows[0] || rows[0].locked) throw fail(rows[0]?.locked ? 'این حساب توسط مدیر مسدود شده است.' : 'شناسه یا سریال نادرست است.', 401);
         request = { mode, userId:Number(rows[0].id) };
       }
       const requestId = randomBytes(18).toString('hex');
       const code = String(randomBytes(4).readUInt32BE(0) % 1000000).padStart(6, '0');
       const record = { id:requestId, ...request, code, status:'pending', createdAt:new Date().toISOString() };
-      await redis('SET', `izin:verification:${requestId}`, JSON.stringify(record));
-      await redis('SADD', 'izin:verification-requests', requestId);
+      await req.env.DB.prepare('INSERT INTO verification_requests (id, mode, first_name, last_name, user_id, code, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(requestId, record.mode, record.firstName || null, record.lastName || null, record.userId || null, record.code, record.status, record.createdAt).run();
       return json(res, 201, { requestId, message:'درخواست کد تأیید برای مدیر ارسال شد.' });
     }
 
     if (path === '/auth/cancel-code' && req.method === 'POST') {
       const requestId = String(req.body?.requestId || '');
       if (!/^[a-f0-9]{36}$/.test(requestId)) throw fail('شناسه درخواست معتبر نیست.');
-      const key = `izin:verification:${requestId}`;
-      const raw = await redis('GET', key);
-      if (!raw) return json(res, 200, { ok:true, alreadyCancelled:true });
-      let record;
-      try { record = JSON.parse(raw); } catch { throw fail('درخواست تأیید نامعتبر است.', 400); }
+      const record = await getVerification(req.env.DB, requestId);
+      if (!record) return json(res, 200, { ok:true, alreadyCancelled:true });
       if (!['register','login'].includes(record.mode)) throw fail('نوع درخواست معتبر نیست.', 400);
-      await redis('DEL', key);
-      await redis('SREM', 'izin:verification-requests', requestId);
+      await deleteVerification(req.env.DB, requestId);
       return json(res, 200, { ok:true });
     }
 
@@ -287,20 +246,18 @@ export default async function handler(req, res) {
       const requestId = String(req.body?.requestId || '');
       const code = String(req.body?.code || '').trim();
       if (!/^[a-f0-9]{36}$/.test(requestId)) throw fail('درخواست تأیید معتبر نیست.');
-      const raw = await redis('GET', `izin:verification:${requestId}`);
-      if (!raw) throw fail('درخواست پیدا نشد یا قبلاً استفاده شده است.', 404);
-      let record;
-      try { record = JSON.parse(raw); } catch { throw fail('درخواست تأیید نامعتبر است.', 400); }
+      const record = await getVerification(req.env.DB, requestId);
+      if (!record) throw fail('درخواست پیدا نشد یا قبلاً استفاده شده است.', 404);
       if (record.status !== 'approved' && (!/^\d{6}$/.test(code) || !constantTimeTextEquals(code, record.code))) throw fail('کد تأیید اشتباه است یا مدیر هنوز درخواست را تأیید نکرده است.', 401);
       let user;
       if (record.mode === 'register') {
-        const demo = await getDemoConfig();
+        const demo = await getDemoConfig(req.env.DB);
         const initialState = { demoMode:demo.demoMode, demoOverrides:demo.demoOverrides, userCustomDemo:false };
         let created;
         for (let attempt=0; attempt<5; attempt++) {
           const serial = String(randomBytes(2).readUInt16BE(0) % 9000 + 1000);
           try {
-            const rows = await db('app_users', { method:'POST', body:JSON.stringify({ first_name:record.firstName, last_name:record.lastName, serial, role:'user', data:initialState }) });
+            const rows = await db(req.env.DB, 'app_users', { method:'POST', body:JSON.stringify({ first_name:record.firstName, last_name:record.lastName, serial, role:'user', data:initialState }) });
             created = rows[0]; break;
           } catch(error) {
             if (error.dbCode === '23505' && /serial/i.test(error.dbMessage) && attempt < 4) continue;
@@ -311,12 +268,11 @@ export default async function handler(req, res) {
         if (!created) throw new Error('Could not create user');
         user = created;
       } else {
-        user = await getUser(record.userId);
+        user = await getUser(req.env.DB, record.userId);
         if (!user || user.locked) throw fail('این حساب دیگر فعال نیست.', 401);
       }
       setSession(res, { role:'user', uid:user.id });
-      await redis('DEL', `izin:verification:${requestId}`);
-      await redis('SREM', 'izin:verification-requests', requestId);
+      await deleteVerification(req.env.DB, requestId);
       return json(res, 200, { user:userDto(user), state:user.data || {} });
     }
 
@@ -326,13 +282,13 @@ export default async function handler(req, res) {
       if (!validName(firstName) || !validName(lastName)) throw fail('نام و نام خانوادگی الزامی است (حداکثر ۸۰ نویسه).');
       const first = firstName.trim();
       const last = lastName.trim();
-      const demo = await getDemoConfig();
+      const demo = await getDemoConfig(req.env.DB);
       const initialState = { demoMode: demo.demoMode, demoOverrides: demo.demoOverrides, userCustomDemo: false };
       let created;
       for (let attempt = 0; attempt < 5; attempt++) {
         const serial = String(randomBytes(2).readUInt16BE(0) % 9000 + 1000);
         try {
-          const rows = await db('app_users', { method: 'POST', body: JSON.stringify({ first_name: first, last_name: last, serial, role: 'user', data: initialState }) });
+          const rows = await db(req.env.DB, 'app_users', { method: 'POST', body: JSON.stringify({ first_name: first, last_name: last, serial, role: 'user', data: initialState }) });
           created = rows[0];
           break;
         } catch (error) {
@@ -350,7 +306,7 @@ export default async function handler(req, res) {
       throw fail('برای ورود با شناسه و سریال باید ابتدا درخواست کد تأیید ارسال شود.', 403);
       const { id, serial } = req.body || {};
       if (!/^\d+$/.test(String(id || '')) || !validSerial(serial)) throw fail('شناسه یا سریال نادرست است.', 401);
-      const rows = await db(`app_users?select=*&id=eq.${Number(id)}&serial=eq.${encodeURIComponent(String(serial))}&limit=1`);
+      const rows = await db(req.env.DB, `app_users?select=*&id=eq.${Number(id)}&serial=eq.${encodeURIComponent(String(serial))}&limit=1`);
       const user = rows[0];
       if (!user || user.locked) throw fail(user?.locked ? 'این حساب توسط مدیر مسدود شده است.' : 'شناسه یا سریال نادرست است.', 401);
       setSession(res, { role: 'user', uid: user.id });
@@ -360,11 +316,11 @@ export default async function handler(req, res) {
     if (path === '/auth/admin-id' && req.method === 'POST') {
       const { id, serial, password } = req.body || {};
       if (String(id) !== '1' || String(serial) !== '8168') throw fail('شناسه یا سریال مدیر نادرست است.', 401);
-      const rows = await db('app_users?select=id,locked&id=eq.1&serial=eq.8168&limit=1');
+      const rows = await db(req.env.DB, 'app_users?select=id,locked&id=eq.1&serial=eq.8168&limit=1');
       const account = rows[0];
       if (!account || account.locked) throw fail('حساب مدیر با شناسه و سریال تعیین‌شده پیدا نشد یا غیرفعال است.', 401);
       if (typeof password !== 'string' || password.length < 1 || password.length > 256) throw fail('رمز مدیر را وارد کنید.', 401);
-      const stored = await readSetting('admin_password_hash') || process.env.ADMIN_PASSWORD_HASH;
+      const stored = await readSetting(req.env.DB, 'admin_password_hash') || process.env.ADMIN_PASSWORD_HASH;
       const valid = stored ? passwordMatches(password, stored) : constantTimeTextEquals(password, process.env.ADMIN_PASSWORD);
       if (!valid) throw fail('رمز مدیر اشتباه است.', 401);
       setSession(res, { role: 'admin', uid: 0 });
@@ -374,7 +330,7 @@ export default async function handler(req, res) {
     if (path === '/auth/admin' && req.method === 'POST') {
       const password = req.body?.password;
       if (typeof password !== 'string' || password.length < 1 || password.length > 256) throw fail('رمز مدیر را وارد کنید.', 401);
-      const stored = await readSetting('admin_password_hash') || process.env.ADMIN_PASSWORD_HASH;
+      const stored = await readSetting(req.env.DB, 'admin_password_hash') || process.env.ADMIN_PASSWORD_HASH;
       const valid = stored ? passwordMatches(password, stored) : constantTimeTextEquals(password, process.env.ADMIN_PASSWORD);
       if (!valid) throw fail('رمز مدیر اشتباه است.', 401);
       setSession(res, { role: 'admin', uid: 0 });
@@ -390,17 +346,17 @@ export default async function handler(req, res) {
       const claims = getSession(req);
       if (!claims) return json(res, 200, { authenticated: false });
       if (claims.role === 'admin') return json(res, 200, { authenticated: true, user: { id: -1, firstName: 'Administrator', lastName: '', role: 'admin' }, state: {} });
-      const rows = await db(`app_users?select=*&id=eq.${Number(claims.uid)}&limit=1`);
+      const rows = await db(req.env.DB, `app_users?select=*&id=eq.${Number(claims.uid)}&limit=1`);
       const user = rows[0];
       if (!user || user.locked) { clearSession(res); return json(res, 200, { authenticated: false }); }
       return json(res, 200, { authenticated: true, user: userDto(user), state: user.data || {} });
     }
 
     if (path === '/state' && (req.method === 'GET' || req.method === 'PUT')) {
-      const claims = await requireSession(req);
+      const claims = await requireSession(req, req.env.DB);
       if (req.method === 'GET') {
         if (claims.role === 'admin') return json(res, 200, { state: {} });
-        const rows = await db(`app_users?select=data&id=eq.${Number(claims.uid)}&limit=1`);
+        const rows = await db(req.env.DB, `app_users?select=data&id=eq.${Number(claims.uid)}&limit=1`);
         return json(res, 200, { state: rows[0]?.data || {} });
       }
       const incoming = req.body?.state;
@@ -410,41 +366,39 @@ export default async function handler(req, res) {
         if (claims.role === 'admin') return json(res, 200, { ok: true, skipped: true });
         throw fail('شناسه کاربر معتبر نیست.', 400);
       }
-      const rows = await db(`app_users?select=id,first_name,last_name,serial&id=eq.${targetId}&limit=1`);
+      const rows = await db(req.env.DB, `app_users?select=id,first_name,last_name,serial&id=eq.${targetId}&limit=1`);
       if (!rows[0]) throw fail('کاربر موردنظر پیدا نشد.', 404);
       const data = { ...incoming, user: { ...(incoming.user || {}), id: rows[0].id, firstName: rows[0].first_name, lastName: rows[0].last_name, serial: String(rows[0].serial).trim() } };
-      await db(`app_users?id=eq.${targetId}`, { method: 'PATCH', body: JSON.stringify({ data }) });
+      await db(req.env.DB, `app_users?id=eq.${targetId}`, { method: 'PATCH', body: JSON.stringify({ data }) });
       return json(res, 200, { ok: true });
     }
 
     if (path === '/settings/demo' && req.method === 'GET') {
-      await requireSession(req);
-      return json(res, 200, { config: await getDemoConfig() });
+      await requireSession(req, req.env.DB);
+      return json(res, 200, { config: await getDemoConfig(req.env.DB) });
     }
 
     if (path === '/admin/settings/demo' && req.method === 'GET') {
-      await requireSession(req, true);
-      return json(res, 200, { config: await getDemoConfig() });
+      await requireSession(req, req.env.DB, true);
+      return json(res, 200, { config: await getDemoConfig(req.env.DB) });
     }
 
     if (path === '/admin/settings/demo' && req.method === 'PUT') {
-      await requireSession(req, true);
+      await requireSession(req, req.env.DB, true);
       const config = safeDemoConfig(req.body?.config);
-      await writeSetting('global_demo_config', JSON.stringify(config));
+      await writeSetting(req.env.DB, 'global_demo_config', JSON.stringify(config));
       return json(res, 200, { ok: true, config });
     }
 
     if (path === '/admin/verification-requests' && req.method === 'GET') {
-      await requireSession(req, true);
-      const ids = await redis('SMEMBERS', 'izin:verification-requests') || [];
-      const requests = (await Promise.all(ids.map(async id => {
-        const raw = await redis('GET', `izin:verification:${id}`);
-        if (!raw) return null;
+      await requireSession(req, req.env.DB, true);
+      const result = await req.env.DB.prepare('SELECT * FROM verification_requests ORDER BY created_at ASC').all();
+      const requests = (await Promise.all((result.results || []).map(async row => {
         try {
-          const r = JSON.parse(raw);
+          const r = { id:row.id, mode:row.mode, firstName:row.first_name || '', lastName:row.last_name || '', userId:row.user_id, code:row.code, status:row.status, createdAt:row.created_at };
           let firstName = r.firstName || '', lastName = r.lastName || '';
           if (r.mode === 'login' && r.userId) {
-            const user = await getUser(r.userId);
+            const user = await getUser(req.env.DB, r.userId);
             firstName = user?.first_name || '';
             lastName = user?.last_name || '';
           }
@@ -455,41 +409,36 @@ export default async function handler(req, res) {
     }
 
     if (path.startsWith('/admin/verification-requests/') && path.endsWith('/approve') && req.method === 'POST') {
-      await requireSession(req, true);
+      await requireSession(req, req.env.DB, true);
       const id = path.split('/').slice(-2)[0];
       if (!/^[a-f0-9]{36}$/.test(id)) throw fail('شناسه درخواست معتبر نیست.');
-      const key = `izin:verification:${id}`;
-      const raw = await redis('GET', key);
-      if (!raw) throw fail('درخواست پیدا نشد.', 404);
-      const record = JSON.parse(raw);
-      record.status = 'approved';
-      record.approvedAt = new Date().toISOString();
-      await redis('SET', key, JSON.stringify(record));
+      const record = await getVerification(req.env.DB, id);
+      if (!record) throw fail('درخواست پیدا نشد.', 404);
+      await req.env.DB.prepare("UPDATE verification_requests SET status='approved', approved_at=? WHERE id=?").bind(new Date().toISOString(), id).run();
       return json(res, 200, { ok:true });
     }
 
     if (path.startsWith('/admin/verification-requests/') && req.method === 'DELETE') {
-      await requireSession(req, true);
+      await requireSession(req, req.env.DB, true);
       const id = path.split('/').pop();
       if (!/^[a-f0-9]{36}$/.test(id)) throw fail('شناسه درخواست معتبر نیست.');
-      await redis('DEL', `izin:verification:${id}`);
-      await redis('SREM', 'izin:verification-requests', id);
+      await deleteVerification(req.env.DB, id);
       return json(res, 200, { ok:true });
     }
 
     if (path === '/admin/users' && req.method === 'POST') {
-      await requireSession(req, true);
+      await requireSession(req, req.env.DB, true);
       const { firstName, lastName } = req.body || {};
       if (!validName(firstName) || !validName(lastName)) throw fail('نام و نام خانوادگی الزامی است (حداکثر ۸۰ نویسه).');
       const first = firstName.trim();
       const last = lastName.trim();
-      const demo = await getDemoConfig();
+      const demo = await getDemoConfig(req.env.DB);
       const initialState = { demoMode: demo.demoMode, demoOverrides: demo.demoOverrides, userCustomDemo: false };
       let created;
       for (let attempt = 0; attempt < 5; attempt++) {
         const serial = String(randomBytes(2).readUInt16BE(0) % 9000 + 1000);
         try {
-          const rows = await db('app_users', { method: 'POST', body: JSON.stringify({ first_name: first, last_name: last, serial, role: 'user', data: initialState }) });
+          const rows = await db(req.env.DB, 'app_users', { method: 'POST', body: JSON.stringify({ first_name: first, last_name: last, serial, role: 'user', data: initialState }) });
           created = rows[0];
           break;
         } catch (error) {
@@ -503,13 +452,13 @@ export default async function handler(req, res) {
     }
 
     if (path === '/admin/users' && req.method === 'GET') {
-      await requireSession(req, true);
-      const rows = await db('app_users?select=id,serial,first_name,last_name,locked,data,updated_at&order=id.asc');
+      await requireSession(req, req.env.DB, true);
+      const rows = await db(req.env.DB, 'app_users?select=id,serial,first_name,last_name,locked,data,updated_at&order=id.asc');
       return json(res, 200, { users: rows.map(user => ({ ...userDto(user), locked: !!user.locked, score: user.data?.totalDone || 0, totalDone: user.data?.totalDone || 0, totalErrors: user.data?.totalErrors || 0, data: user.data || {}, updatedAt: user.updated_at })) });
     }
 
     if (path.startsWith('/admin/users/') && req.method === 'PATCH') {
-      await requireSession(req, true);
+      await requireSession(req, req.env.DB, true);
       const oldId = Number(path.split('/').pop());
       if (!Number.isSafeInteger(oldId) || oldId <= 0) throw fail('شناسه کاربر نامعتبر است.');
       const { locked, serial, newId } = req.body || {};
@@ -521,49 +470,49 @@ export default async function handler(req, res) {
       }
       if (newId !== undefined) {
         if (!/^\d+$/.test(String(newId)) || !Number.isSafeInteger(Number(newId)) || Number(newId) <= 0) throw fail('شناسه جدید معتبر نیست.');
-        const duplicate = await db(`app_users?select=id&id=eq.${Number(newId)}&limit=1`);
+        const duplicate = await db(req.env.DB, `app_users?select=id&id=eq.${Number(newId)}&limit=1`);
         if (duplicate.length && Number(newId) !== oldId) throw fail('این شناسه قبلاً استفاده شده است.', 409);
         patch.id = Number(newId);
-        const current = await db(`app_users?select=data&id=eq.${oldId}&limit=1`);
+        const current = await db(req.env.DB, `app_users?select=data&id=eq.${oldId}&limit=1`);
         const data = current[0]?.data || {};
         if (data.user) data.user.id = Number(newId);
         if (serial) { data.user = data.user || {}; data.user.serial = String(serial); }
         patch.data = data;
       }
       if (!Object.keys(patch).length) throw fail('تغییری ارسال نشده است.');
-      await db(`app_users?id=eq.${oldId}`, { method: 'PATCH', body: JSON.stringify(patch) });
+      await db(req.env.DB, `app_users?id=eq.${oldId}`, { method: 'PATCH', body: JSON.stringify(patch) });
       return json(res, 200, { ok: true });
     }
 
     if (path.startsWith('/admin/users/') && req.method === 'DELETE') {
-      await requireSession(req, true);
+      await requireSession(req, req.env.DB, true);
       const id = Number(path.split('/').pop());
       if (!Number.isSafeInteger(id) || id <= 0) throw fail('شناسه کاربر نامعتبر است.');
-      await db(`app_users?id=eq.${id}`, { method: 'DELETE' });
+      await db(req.env.DB, `app_users?id=eq.${id}`, { method: 'DELETE' });
       return json(res, 200, { ok: true });
     }
 
     if (path === '/security/verify-demo' && req.method === 'POST') {
-      await requireSession(req);
-      const stored = await readSetting('demo_password_hash') || process.env.DEMO_PASSWORD_HASH;
+      await requireSession(req, req.env.DB);
+      const stored = await readSetting(req.env.DB, 'demo_password_hash') || process.env.DEMO_PASSWORD_HASH;
       if (!stored || !passwordMatches(req.body?.password || '', stored)) throw fail('رمز دمو اشتباه است یا هنوز توسط مدیر تنظیم نشده است.', 401);
       return json(res, 200, { ok: true });
     }
 
     if (path === '/security/verify-reset' && req.method === 'POST') {
-      await requireSession(req);
-      const stored = await readSetting('reset_password_hash') || process.env.RESET_PASSWORD_HASH;
+      await requireSession(req, req.env.DB);
+      const stored = await readSetting(req.env.DB, 'reset_password_hash') || process.env.RESET_PASSWORD_HASH;
       if (!stored || !passwordMatches(req.body?.password || '', stored)) throw fail('رمز بازنشانی اشتباه است یا هنوز توسط مدیر تنظیم نشده است.', 401);
       return json(res, 200, { ok: true });
     }
 
     if (path === '/admin/passwords' && req.method === 'POST') {
-      await requireSession(req, true);
+      await requireSession(req, req.env.DB, true);
       const config = req.body || {};
       for (const key of ['admin', 'demo', 'reset']) {
         if (config[key] === undefined || config[key] === '') continue;
         if (typeof config[key] !== 'string' || config[key].length < 8 || config[key].length > 256) throw fail('هر رمز جدید باید حداقل ۸ نویسه داشته باشد.');
-        await writeSetting(`${key}_password_hash`, hashPassword(config[key]));
+        await writeSetting(req.env.DB, `${key}_password_hash`, hashPassword(config[key]));
       }
       return json(res, 200, { ok: true });
     }
