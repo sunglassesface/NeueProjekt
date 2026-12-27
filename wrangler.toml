@@ -6,7 +6,7 @@ compatibility_flags = ["nodejs_compat", "nodejs_compat_populate_process_env"]
 [[d1_databases]]
 binding = "DB"
 database_name = "neueprojekt-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "bb85422a-3c5b-4b52-b940-9e8a93d36bd6"
 migrations_dir = "migrations"
 
 [assets]
