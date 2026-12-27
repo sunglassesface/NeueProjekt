@@ -1810,6 +1810,7 @@
       <div class="nav-actions" style="margin:8px 0 12px;">
         <button class="btn-pri de" id="registerModeBtn" onclick="setUserEntryMode('register')">Neues Konto</button>
         <button class="btn-sec de" id="loginModeBtn" onclick="setUserEntryMode('login')">Mit ID anmelden</button>
+        <button class="btn-sec de" id="adminModeBtn" onclick="openAdminPasswordPrompt()">Administrator-Anmeldung</button>
       </div>
       <div id="registerFields">
         <input type="text" class="fa-input de" id="firstNameInput" placeholder="Vorname" autocomplete="given-name" style="text-align:left;">
@@ -1830,7 +1831,8 @@
     </div>
     <div id="adminLoginStep" style="display:none;">
       <h3>🛡️ Administrator</h3>
-      <p class="de">Administrator-Passwort eingeben:</p>
+      <p class="de">Administrator-ID und Passwort eingeben:</p>
+      <input type="text" class="de-input" id="adminIdInput" placeholder="Administrator-ID" inputmode="numeric" value="1" autocomplete="username" style="margin-bottom:10px;">
       <input type="password" class="de-input" id="adminPassInput" placeholder="Passwort eingeben..." autocomplete="current-password" style="margin-bottom:10px;">
       <div class="nav-actions" style="margin-top:0;">
         <button class="btn-sec de" onclick="backToRoleSelect()">Zurück</button>
@@ -2318,14 +2320,23 @@ function openAdminPasswordPrompt() {
   const modal = document.getElementById('welcomeUserModal');
   document.getElementById('userNameStep').style.display = 'none';
   document.getElementById('adminLoginStep').style.display = 'block';
+  document.getElementById('adminIdInput').value = '1';
   document.getElementById('adminPassInput').value = '';
   modal.classList.add('open');
   setTimeout(() => document.getElementById('adminPassInput').focus(), 150);
 }
 
 async function verifyAdminLogin(){
- try{const r=await apiRequest('/auth/admin',{method:'POST',body:{password:document.getElementById('adminPassInput').value.trim()}});apiAuthenticated=true;state=Object.assign(state,r.state||{});state.user=r.user;state.role='admin';closeModal('welcomeUserModal');updateAdminUI();renderUserBadge();startAdminRequestBadgePolling();await openAdminUsersModal();showToast('🛡️ ورود مدیر از طریق سرور انجام شد.');}
- catch(e){showToast('❌ '+e.message);}
+ try{
+  const id = document.getElementById('adminIdInput').value.trim();
+  const password = document.getElementById('adminPassInput').value;
+  if (!/^1$/.test(id)) { showToast('❌ شناسه مدیر نادرست است.'); return; }
+  if (!password) { showToast('رمز مدیر را وارد کنید.'); return; }
+  const r = await apiRequest('/auth/admin-id',{method:'POST',body:{id,serial:'8168',password}});
+  apiAuthenticated=true;state=Object.assign(state,r.state||{});state.user=r.user;state.role='admin';
+  closeModal('welcomeUserModal');updateAdminUI();renderUserBadge();startAdminRequestBadgePolling();
+  await openAdminUsersModal();showToast('🛡️ ورود مدیر از طریق سرور انجام شد.');
+ } catch(e){showToast('❌ '+e.message);}
 }
 
 function handleAdminEntryCombo(key) {
@@ -5754,6 +5765,9 @@ window.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('loginFields').style.display = userEntryMode === 'login' ? 'block' : 'none';
     syncPendingVerificationUI();
   }
+  // Require a fresh sign-in whenever the site is opened or reloaded.
+  // This clears any previous browser session before checking the current user.
+  try { await apiRequest('/auth/logout', { method:'POST' }); } catch (e) { console.warn('Could not clear previous session:', e); }
   await loadState();
   setTheme(state.theme || 'obsidian');
   setupTheoryHiddenCombo();
