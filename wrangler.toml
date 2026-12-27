@@ -1,0 +1,9 @@
+name = "neueprojekt"
+main = "worker.js"
+compatibility_date = "2026-12-27"
+compatibility_flags = ["nodejs_compat", "nodejs_compat_populate_process_env"]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
