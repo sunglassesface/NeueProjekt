@@ -390,20 +390,41 @@ export default async function handler(req, res) {
 
     if (path === '/admin/verification-requests' && req.method === 'GET') {
       await requireSession(req, req.env.DB, true);
-      const result = await req.env.DB.prepare('SELECT * FROM verification_requests ORDER BY created_at ASC').all();
-      const requests = (await Promise.all((result.results || []).map(async row => {
-        try {
-          const r = { id:row.id, mode:row.mode, firstName:row.first_name || '', lastName:row.last_name || '', userId:row.user_id, code:row.code, status:row.status, createdAt:row.created_at };
-          let firstName = r.firstName || '', lastName = r.lastName || '';
-          if (r.mode === 'login' && r.userId) {
-            const user = await getUser(req.env.DB, r.userId);
-            firstName = user?.first_name || '';
-            lastName = user?.last_name || '';
-          }
-          return { id:r.id, mode:r.mode, firstName, lastName, userId:r.userId || null, code:r.code, status:r.status, createdAt:r.createdAt };
-        } catch { return null; }
-      }))).filter(Boolean).sort((a,b) => String(a.createdAt).localeCompare(String(b.createdAt)));
-      return json(res, 200, { requests });
+      // Read verification requests and user names in one D1 query.
+      // Avoid per-row lookups and swallowed errors: either return the complete
+      // request list or surface a database error to the administrator.
+      const result = await req.env.DB.prepare(`
+        SELECT
+          vr.id,
+          vr.mode,
+          COALESCE(NULLIF(vr.first_name, ''), au.first_name, '') AS first_name,
+          COALESCE(NULLIF(vr.last_name, ''), au.last_name, '') AS last_name,
+          vr.user_id,
+          vr.code,
+          vr.status,
+          vr.created_at
+        FROM verification_requests AS vr
+        LEFT JOIN app_users AS au ON au.id = vr.user_id
+        ORDER BY
+          CASE WHEN vr.status = 'pending' THEN 0 ELSE 1 END,
+          vr.created_at DESC
+        LIMIT 100
+      `).all();
+      const requests = (result.results || []).map(row => ({
+        id: row.id,
+        mode: row.mode,
+        firstName: row.first_name || '',
+        lastName: row.last_name || '',
+        userId: row.user_id || null,
+        code: String(row.code || ''),
+        status: row.status,
+        createdAt: row.created_at
+      }));
+      return json(res, 200, {
+        requests,
+        total: requests.length,
+        pendingCount: requests.filter(row => row.status === 'pending').length
+      });
     }
 
     if (path.startsWith('/admin/verification-requests/') && path.endsWith('/approve') && req.method === 'POST') {
