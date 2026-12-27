@@ -14,7 +14,7 @@ function createNodeResponse() {
   };
 }
 
-async function handleApi(request) {
+async function handleApi(request, env) {
   const url = new URL(request.url);
   let body;
   if (!['GET', 'HEAD'].includes(request.method)) {
@@ -30,7 +30,8 @@ async function handleApi(request) {
     url: request.url,
     headers: Object.fromEntries(request.headers.entries()),
     body,
-    query: Object.fromEntries(url.searchParams.entries())
+    query: Object.fromEntries(url.searchParams.entries()),
+    env
   };
   const res = createNodeResponse();
   await handler(req, res);
@@ -40,7 +41,7 @@ async function handleApi(request) {
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
-    if (path === '/api' || path.startsWith('/api/')) return handleApi(request);
+    if (path === '/api' || path.startsWith('/api/')) return handleApi(request, env);
     return env.ASSETS.fetch(request);
   }
 };
