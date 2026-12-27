@@ -219,7 +219,9 @@ export default async function handler(req, res) {
     if (path === '/health' && req.method === 'GET') {
       // A minimal, non-sensitive readiness check. It never returns environment values.
       await db(req.env.DB, 'app_users?select=id&limit=1');
-      return json(res, 200, { ok: true, storage: 'd1' });
+      // Fail readiness if the dedicated access-code migration has not been applied.
+      await req.env.DB.prepare('SELECT id FROM access_code_requests LIMIT 1').first();
+      return json(res, 200, { ok: true, storage: 'd1', accessCodes: 'ready' });
     }
 
     if (path === '/auth/access-code-requests' && req.method === 'POST') {
