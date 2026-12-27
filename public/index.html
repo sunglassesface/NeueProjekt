@@ -2373,12 +2373,18 @@ async function refreshAdminRequestBadge() {
   if (state.role !== 'admin' || !apiAuthenticated) return;
   try {
     const result = await apiRequest('/admin/verification-requests');
-    const pending = (result.requests || []).some(r => r.status === 'pending');
+    const pending = (result.requests || []).filter(r => r.status === 'pending');
     ['adminRequestDot','adminVerificationDot'].forEach(id => {
       const dot = document.getElementById(id);
-      if (dot) dot.classList.toggle('active', pending);
+      if (dot) dot.classList.toggle('active', pending.length > 0);
     });
-  } catch(e) {}
+    // Surface new codes automatically while the administrator panel is open.
+    const usersPanelOpen = document.getElementById('adminUsersModal')?.classList.contains('open');
+    const verificationPanelOpen = document.getElementById('adminVerificationModal')?.classList.contains('open');
+    if (pending.length && usersPanelOpen && !verificationPanelOpen) await openAdminVerificationModal();
+  } catch(e) {
+    console.error('Admin verification badge refresh failed:', e);
+  }
 }
 function startAdminRequestBadgePolling() {
   if (adminRequestBadgeTimer) clearInterval(adminRequestBadgeTimer);
