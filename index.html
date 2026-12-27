@@ -2221,7 +2221,7 @@ function getNextUserId() {
   return max + 1;
 }
 function syncCurrentUserToRegistry() {
-  // User records are authoritative in the server-side Redis store; never upload an entire client-side registry.
+  // User records are authoritative in the Cloudflare D1 database; never upload an entire client-side registry.
   if (state.user && state.user.id && !(state.role === 'admin' && Number(state.user.id) < 0)) saveState();
 }
 
