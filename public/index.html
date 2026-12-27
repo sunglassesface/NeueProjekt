@@ -2372,7 +2372,7 @@ let adminRequestBadgeTimer = null;
 async function refreshAdminRequestBadge() {
   if (state.role !== 'admin' || !apiAuthenticated) return;
   try {
-    const result = await apiRequest('/admin/verification-requests');
+    const result = await apiRequest('/admin/access-code-requests');
     const pending = (result.requests || []).filter(r => r.status === 'pending');
     ['adminRequestDot','adminVerificationDot'].forEach(id => {
       const dot = document.getElementById(id);
@@ -2411,7 +2411,7 @@ async function refreshAdminVerificationRequests() {
   const refreshButton = document.querySelector('#adminVerificationModal button[onclick="refreshAdminVerificationRequests()"]');
   if (refreshButton) { refreshButton.disabled = true; refreshButton.textContent = 'در حال دریافت...'; }
   try {
-    const result = await apiRequest('/admin/verification-requests');
+    const result = await apiRequest('/admin/access-code-requests');
     const requests = Array.isArray(result.requests) ? result.requests : [];
     const pending = Number(result.pendingCount ?? requests.filter(r => r.status === 'pending').length);
     ['adminRequestDot','adminVerificationDot'].forEach(id => {
@@ -2473,7 +2473,7 @@ async function openAdminVerificationModal() {
 
 async function approveVerificationRequest(id) {
   try {
-    await apiRequest('/admin/verification-requests/'+encodeURIComponent(id)+'/approve',{method:'POST'});
+    await apiRequest('/admin/access-code-requests/'+encodeURIComponent(id)+'/approve',{method:'POST'});
     showToast('✅ درخواست تأیید شد؛ کاربر می‌تواند بدون کد وارد شود.');
     await openAdminVerificationModal();
   } catch(e) { showToast('❌ '+e.message); }
@@ -2481,7 +2481,7 @@ async function approveVerificationRequest(id) {
 
 async function deleteVerificationRequest(id) {
   try {
-    await apiRequest('/admin/verification-requests/'+encodeURIComponent(id),{method:'DELETE'});
+    await apiRequest('/admin/access-code-requests/'+encodeURIComponent(id),{method:'DELETE'});
     showToast('درخواست حذف شد.');
     await openAdminVerificationModal();
   } catch(e) { showToast('❌ '+e.message); }
@@ -2703,7 +2703,7 @@ async function saveUserProfile() {
       if (userEntryMode === 'register' && (!fn || !ln)) {
         showToast('نام و نام خانوادگی را وارد کنید.'); return;
       }
-      const requested = await apiRequest('/auth/request-code', { method:'POST', body });
+      const requested = await apiRequest('/auth/access-code-requests', { method:'POST', body });
       pendingVerificationId = requested.requestId;
       pendingVerificationMode = userEntryMode;
       sessionStorage.setItem('izinPendingVerification', pendingVerificationId);
