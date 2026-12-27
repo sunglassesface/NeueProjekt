@@ -9,7 +9,7 @@ Deutschlernen is deployed as a Cloudflare Workers application and uses **Cloudfl
 - Database: Cloudflare D1, binding name `DB`
 - SQL schema: `migrations/0001_init.sql`
 
-This repository starts with a **new, empty D1 database**. No Redis/Upstash connection is used, and no records are imported from the original project. New accounts, verification requests, application settings, and learning progress are written to D1.
+This repository starts with a **new, empty D1 database**. No records are imported from the original project. New accounts, verification requests, application settings, and learning progress are written to D1.
 
 ## Create and connect D1
 1. In Cloudflare Dashboard, open **Workers & Pages → D1 SQL Database** and create a database named `neueprojekt-db`.
@@ -39,7 +39,7 @@ Optional:
 Use long, random values for `AUTH_SECRET` and `PASSWORD_PEPPER`. The app uses the configured `ADMIN_PASSWORD` to bootstrap administrator access on the empty database.
 
 ## Data behavior
-The D1 database starts empty. Existing user accounts and learning progress from `deutschlernen` are not copied. The original repository and its Redis data are not modified by this project.
+The D1 database starts empty. Existing user accounts and learning progress from `deutschlernen` are not copied. The original repository and its existing data are not modified by this project.
 
 ## API
 All application endpoints are served by the Worker under `/api/*`; other requests are served from the static asset directory.
