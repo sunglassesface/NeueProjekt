@@ -156,9 +156,23 @@ async function readSetting(d1, key) {
   return rows[0]?.value ?? null;
 }
 async function writeSetting(d1, key, value) {
-  const rows = await db(d1, `app_settings?select=key&key=eq.${encodeURIComponent(key)}&limit=1`);
-  if (rows.length) await db(d1, `app_settings?key=eq.${encodeURIComponent(key)}`, { method: 'PATCH', body: JSON.stringify({ value: String(value) }) });
-  else await db(d1, 'app_settings', { method: 'POST', body: JSON.stringify({ key, value: String(value) }) });
+  if (!d1) throw new Error('Cloudflare D1 binding DB is not configured.');
+  // Atomic upsert avoids read-then-insert races for admin state and settings.
+  await d1.prepare(`
+    INSERT INTO app_settings (key, value) VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+  `).bind(String(key), String(value)).run();
+  const saved = await d1.prepare('SELECT value FROM app_settings WHERE key = ?').bind(String(key)).first();
+  if (!saved || saved.value !== String(value)) throw new Error(`D1 setting write verification failed: ${key}`);
+  return true;
+}
+async function getAdminLearningState(d1) {
+  const raw = await readSetting(d1, 'admin_learning_state');
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch { return {}; }
 }
 async function requireSession(req, d1, adminOnly = false) {
   const claims = getSession(req);
@@ -321,8 +335,9 @@ export default async function handler(req, res) {
       const stored = await readSetting(req.env.DB, 'admin_password_hash') || process.env.ADMIN_PASSWORD_HASH;
       const valid = stored ? passwordMatches(password, stored) : constantTimeTextEquals(password, process.env.ADMIN_PASSWORD);
       if (!valid) throw fail('رمز مدیر اشتباه است.', 401);
+      const adminState = await getAdminLearningState(req.env.DB);
       setSession(res, { role: 'admin', uid: 0 });
-      return json(res, 200, { user: { id: -1, firstName: 'Administrator', lastName: '', role: 'admin' }, state: {} });
+      return json(res, 200, { user: { id: -1, firstName: 'Administrator', lastName: '', role: 'admin' }, state: adminState });
     }
 
     if (path === '/auth/admin' && req.method === 'POST') {
@@ -331,8 +346,9 @@ export default async function handler(req, res) {
       const stored = await readSetting(req.env.DB, 'admin_password_hash') || process.env.ADMIN_PASSWORD_HASH;
       const valid = stored ? passwordMatches(password, stored) : constantTimeTextEquals(password, process.env.ADMIN_PASSWORD);
       if (!valid) throw fail('رمز مدیر اشتباه است.', 401);
+      const adminState = await getAdminLearningState(req.env.DB);
       setSession(res, { role: 'admin', uid: 0 });
-      return json(res, 200, { user: { id: -1, firstName: 'Administrator', lastName: '', role: 'admin' }, state: {} });
+      return json(res, 200, { user: { id: -1, firstName: 'Administrator', lastName: '', role: 'admin' }, state: adminState });
     }
 
     if (path === '/auth/logout' && req.method === 'POST') {
@@ -344,9 +360,7 @@ export default async function handler(req, res) {
       const claims = getSession(req);
       if (!claims) return json(res, 200, { authenticated: false });
       if (claims.role === 'admin') {
-        const rawAdminState = await readSetting(req.env.DB, 'admin_learning_state');
-        let adminState = {};
-        try { adminState = rawAdminState ? JSON.parse(rawAdminState) : {}; } catch { adminState = {}; }
+        const adminState = await getAdminLearningState(req.env.DB);
         return json(res, 200, {
           authenticated: true,
           user: { id: -1, firstName: 'Administrator', lastName: '', role: 'admin' },
@@ -363,10 +377,7 @@ export default async function handler(req, res) {
       const claims = await requireSession(req, req.env.DB);
       if (req.method === 'GET') {
         if (claims.role === 'admin') {
-          const raw = await readSetting(req.env.DB, 'admin_learning_state');
-          let saved = {};
-          try { saved = raw ? JSON.parse(raw) : {}; } catch { saved = {}; }
-          return json(res, 200, { state: saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {} });
+          return json(res, 200, { state: await getAdminLearningState(req.env.DB) });
         }
         const rows = await db(req.env.DB, `app_users?select=data&id=eq.${Number(claims.uid)}&limit=1`);
         return json(res, 200, { state: rows[0]?.data || {} });
@@ -381,7 +392,7 @@ export default async function handler(req, res) {
           user: { ...(incoming.user || {}), id: -1, firstName: 'Administrator', lastName: '', role: 'admin' }
         };
         await writeSetting(req.env.DB, 'admin_learning_state', JSON.stringify(adminState));
-        return json(res, 200, { ok: true, storage: 'd1', scope: 'admin' });
+        return json(res, 200, { ok: true, storage: 'd1', scope: 'admin', verified: true });
       }
       const targetId = Number(claims.uid);
       if (!Number.isSafeInteger(targetId) || targetId <= 0) throw fail('شناسه کاربر معتبر نیست.', 400);
