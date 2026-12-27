@@ -5832,6 +5832,12 @@ window.addEventListener('DOMContentLoaded', async () => {
     navStack = ['home'];
     openView('home');
   }
+
+  // Always show the sign-in gate on a fresh page load.
+  // The learning interface remains behind this modal until authentication succeeds.
+  document.getElementById('userNameStep').style.display = 'block';
+  document.getElementById('adminLoginStep').style.display = 'none';
+  document.getElementById('welcomeUserModal').classList.add('open');
 });
 </script>
 </body>
