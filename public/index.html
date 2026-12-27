@@ -2368,31 +2368,47 @@ function stopAdminRequestBadgePolling() {
 }
 
 async function openAdminVerificationModal() {
-  if (state.role !== 'admin' || !apiAuthenticated) { showToast('دسترسی مدیر لازم است.'); return; }
+  if (state.role !== 'admin' || !apiAuthenticated) {
+    showToast('دسترسی مدیر لازم است.');
+    return;
+  }
   closeModal('adminUsersModal');
   const box = document.getElementById('adminVerificationList');
-  box.innerHTML = '<p class="de">Lade Anfragen...</p>';
+  const refreshButton = document.querySelector('#adminVerificationModal button[onclick="openAdminVerificationModal()"]');
+  if (refreshButton) { refreshButton.disabled = true; refreshButton.textContent = 'در حال دریافت...'; }
+  box.innerHTML = '<p class="de" style="text-align:center;padding:18px;">در حال دریافت درخواست‌ها از D1...</p>';
   document.getElementById('adminVerificationModal').classList.add('open');
   try {
+    // Fetch once only. The previous implementation fetched the same endpoint a
+    // second time for the badge before rendering, leaving the panel on "Lade Anfragen..."
+    // if that unnecessary second request stalled.
     const result = await apiRequest('/admin/verification-requests');
-    const requests = result.requests || [];
-    await refreshAdminRequestBadge();
+    const requests = Array.isArray(result.requests) ? result.requests : [];
+    const pending = requests.some(r => r.status === 'pending');
+    ['adminRequestDot','adminVerificationDot'].forEach(id => {
+      const dot = document.getElementById(id);
+      if (dot) dot.classList.toggle('active', pending);
+    });
     if (!requests.length) {
-      box.innerHTML = '<p class="de" style="text-align:center;padding:18px;">Keine offenen Anfragen.</p>';
+      box.innerHTML = '<p class="de" style="text-align:center;padding:18px;">درخواستی در پایگاه داده ثبت نشده است.</p>';
       return;
     }
     box.innerHTML = requests.map(r => `
       <div class="lesson-box" style="margin:8px 0;padding:12px;">
         <div style="font-weight:800;">${escapeHTML((r.firstName||'')+' '+(r.lastName||''))}</div>
-        <div class="de" style="font-size:12px;color:var(--text-muted);">${r.mode === 'login' ? 'Bestehendes Konto · ID '+escapeHTML(String(r.userId||'')) : 'Neues Konto'}</div>
-        <div class="de" style="font-size:25px;letter-spacing:5px;color:var(--gold-light);text-align:center;margin:8px 0;">${escapeHTML(r.code)}</div>
-        <div class="de" style="font-size:11px;">Status: ${r.status === 'approved' ? 'Freigegeben' : 'Wartet auf Bestätigung'}</div>
+        <div class="de" style="font-size:12px;color:var(--text-muted);">${r.mode === 'login' ? 'حساب موجود · شناسه '+escapeHTML(String(r.userId||'')) : 'ثبت‌نام جدید'}</div>
+        <div class="de" style="font-size:25px;letter-spacing:5px;color:var(--gold-light);text-align:center;margin:8px 0;">${escapeHTML(String(r.code||''))}</div>
+        <div class="de" style="font-size:11px;">وضعیت: ${r.status === 'approved' ? 'تأیید شده' : 'در انتظار تأیید'}</div>
         <div class="nav-actions" style="margin-top:8px;">
-          <button class="btn-pri de" onclick="approveVerificationRequest('${r.id}')">Freigeben</button>
-          <button class="btn-sec de" onclick="deleteVerificationRequest('${r.id}')">Löschen</button>
+          <button class="btn-pri de" onclick="approveVerificationRequest('${r.id}')">تأیید مستقیم</button>
+          <button class="btn-sec de" onclick="deleteVerificationRequest('${r.id}')">حذف درخواست</button>
         </div>
       </div>`).join('');
-  } catch(e) { box.innerHTML = '<p style="color:#fda4af;">'+escapeHTML(e.message)+'</p>'; }
+  } catch(e) {
+    box.innerHTML = '<div style="color:#fda4af;padding:12px;text-align:center;">خطا در دریافت درخواست‌ها: '+escapeHTML(e.message)+'<br><button class="btn-sec" onclick="openAdminVerificationModal()">تلاش دوباره</button></div>';
+  } finally {
+    if (refreshButton) { refreshButton.disabled = false; refreshButton.textContent = 'Aktualisieren'; }
+  }
 }
 
 async function approveVerificationRequest(id) {
