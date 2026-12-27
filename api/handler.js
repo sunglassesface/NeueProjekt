@@ -426,35 +426,24 @@ export default async function handler(req, res) {
 
     if (path === '/admin/verification-requests' && req.method === 'GET') {
       await requireSession(req, req.env.DB, true);
-      // Read verification requests and user names in one D1 query.
-      // Avoid per-row lookups and swallowed errors: either return the complete
-      // request list or surface a database error to the administrator.
+      // Read directly from the verification table. Keeping this query independent
+      // of app_users ensures a pending registration is still visible even before
+      // a user row exists (and avoids join/schema issues hiding every request).
       const result = await req.env.DB.prepare(`
-        SELECT
-          vr.id,
-          vr.mode,
-          COALESCE(NULLIF(vr.first_name, ''), au.first_name, '') AS first_name,
-          COALESCE(NULLIF(vr.last_name, ''), au.last_name, '') AS last_name,
-          vr.user_id,
-          vr.code,
-          vr.status,
-          vr.created_at
-        FROM verification_requests AS vr
-        LEFT JOIN app_users AS au ON au.id = vr.user_id
-        ORDER BY
-          CASE WHEN vr.status = 'pending' THEN 0 ELSE 1 END,
-          vr.created_at DESC
+        SELECT id, mode, first_name, last_name, user_id, code, status, created_at
+        FROM verification_requests
+        ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, created_at DESC
         LIMIT 100
       `).all();
       const requests = (result.results || []).map(row => ({
-        id: row.id,
+        id: String(row.id || ''),
         mode: row.mode,
         firstName: row.first_name || '',
         lastName: row.last_name || '',
-        userId: row.user_id || null,
+        userId: row.user_id ?? null,
         code: String(row.code || ''),
-        status: row.status,
-        createdAt: row.created_at
+        status: row.status || 'pending',
+        createdAt: row.created_at || ''
       }));
       return json(res, 200, {
         requests,
