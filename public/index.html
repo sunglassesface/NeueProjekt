@@ -2155,25 +2155,41 @@ function mergeAppState(saved) {
   merged.learnedWords = Array.isArray(saved.learnedWords) ? saved.learnedWords : [];
   return merged;
 }
+function canPersistCurrentState() {
+  return !!(apiAuthenticated && state && state.user && state.user.id &&
+    (state.role === 'admin' ? Number(state.user.id) === -1 : Number(state.user.id) > 0));
+}
+function queueStateSnapshot(snapshot) {
+  saveStateInFlight = saveStateInFlight
+    .catch(() => {}) // A failed previous write must not block later saves.
+    .then(() => apiRequest('/state', { method: 'PUT', body: { state: snapshot } }))
+    .catch(e => {
+      console.error('D1 state save failed:', e);
+      showToast('⚠️ ذخیره پیشرفت در D1 انجام نشد: ' + e.message);
+      throw e;
+    });
+  return saveStateInFlight;
+}
 function saveState() {
-  if (!apiAuthenticated || !state || !state.user || !state.user.id || (state.role === 'admin' && Number(state.user.id) < 0)) return;
+  if (!canPersistCurrentState()) return;
   if (saveStateTimer) clearTimeout(saveStateTimer);
   const snapshot = JSON.parse(JSON.stringify(state));
   saveStateTimer = setTimeout(() => {
-    saveStateInFlight = saveStateInFlight.then(() => apiRequest('/state', { method: 'PUT', body: { state: snapshot } }))
-      .catch(e => showToast('⚠️ ذخیره اطلاعات روی سرور انجام نشد: ' + e.message));
+    saveStateTimer = null;
+    queueStateSnapshot(snapshot).catch(() => {});
   }, 350);
 }
 async function flushStateSave() {
   if (saveStateTimer) {
     clearTimeout(saveStateTimer);
     saveStateTimer = null;
-    if (apiAuthenticated && state && state.user && state.user.id && !(state.role === 'admin' && Number(state.user.id) < 0)) {
+    if (canPersistCurrentState()) {
       const snapshot = JSON.parse(JSON.stringify(state));
-      saveStateInFlight = saveStateInFlight.then(() => apiRequest('/state', { method: 'PUT', body: { state: snapshot } }));
+      await queueStateSnapshot(snapshot);
     }
+  } else {
+    await saveStateInFlight.catch(() => {});
   }
-  await saveStateInFlight;
 }
 async function loadState() {
   state = JSON.parse(JSON.stringify(DEFAULT_STATE));
@@ -2199,6 +2215,13 @@ async function loadState() {
     showToast('⚠️ اتصال سرور در دسترس نیست؛ ورود و ذخیره‌سازی آنلاین موقتاً انجام نمی‌شود.');
   }
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushStateSave().catch(e => console.error('State flush failed:', e));
+});
+window.addEventListener('pagehide', () => {
+  flushStateSave().catch(e => console.error('State flush failed:', e));
+});
 
 function getCurrentUserKey() {
   if (!state.user || !state.user.id) return null;
