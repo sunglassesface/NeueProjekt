@@ -213,7 +213,7 @@ function userDto(user) {
 function assertSameOrigin(req) {
   const origin = req.headers.origin;
   if (!origin) return;
-  const host = req.headers['x-forwarded-host'] || req.headers.host;
+  const host = new URL(req.url).host;
   try { if (!host || new URL(origin).host !== host) throw fail('درخواست از مبدأ نامعتبر رد شد.', 403); }
   catch (error) { if (error.status) throw error; throw fail('مبدأ درخواست نامعتبر است.', 403); }
 }
