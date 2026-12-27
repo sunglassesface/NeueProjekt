@@ -2159,10 +2159,10 @@ function canPersistCurrentState() {
   return !!(apiAuthenticated && state && state.user && state.user.id &&
     (state.role === 'admin' ? Number(state.user.id) === -1 : Number(state.user.id) > 0));
 }
-function queueStateSnapshot(snapshot) {
+function queueStateSnapshot(snapshot, keepalive = false) {
   saveStateInFlight = saveStateInFlight
     .catch(() => {}) // A failed previous write must not block later saves.
-    .then(() => apiRequest('/state', { method: 'PUT', body: { state: snapshot } }))
+    .then(() => apiRequest('/state', { method: 'PUT', body: { state: snapshot }, keepalive }))
     .catch(e => {
       console.error('D1 state save failed:', e);
       showToast('⚠️ ذخیره پیشرفت در D1 انجام نشد: ' + e.message);
@@ -2179,13 +2179,13 @@ function saveState() {
     queueStateSnapshot(snapshot).catch(() => {});
   }, 350);
 }
-async function flushStateSave() {
+async function flushStateSave(keepalive = false) {
   if (saveStateTimer) {
     clearTimeout(saveStateTimer);
     saveStateTimer = null;
     if (canPersistCurrentState()) {
       const snapshot = JSON.parse(JSON.stringify(state));
-      await queueStateSnapshot(snapshot);
+      await queueStateSnapshot(snapshot, keepalive);
     }
   } else {
     await saveStateInFlight.catch(() => {});
@@ -2217,10 +2217,11 @@ async function loadState() {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') flushStateSave().catch(e => console.error('State flush failed:', e));
+  if (document.visibilityState === 'hidden') flushStateSave(true).catch(e => console.error('State flush failed:', e));
 });
 window.addEventListener('pagehide', () => {
-  flushStateSave().catch(e => console.error('State flush failed:', e));
+  // Keep the final D1 write alive while the browser is closing the page.
+  flushStateSave(true).catch(e => console.error('State flush failed:', e));
 });
 
 function getCurrentUserKey() {
@@ -2355,7 +2356,7 @@ async function verifyAdminLogin(){
   if (!/^1$/.test(id)) { showToast('❌ شناسه مدیر نادرست است.'); return; }
   if (!password) { showToast('رمز مدیر را وارد کنید.'); return; }
   const r = await apiRequest('/auth/admin-id',{method:'POST',body:{id,serial:'8168',password}});
-  apiAuthenticated=true;state=Object.assign(state,r.state||{});state.user=r.user;state.role='admin';
+  apiAuthenticated=true;state=mergeAppState(r.state||{});state.user=r.user;state.role='admin';
   closeModal('welcomeUserModal');updateAdminUI();renderUserBadge();startAdminRequestBadgePolling();
   await openAdminUsersModal();showToast('🛡️ ورود مدیر از طریق سرور انجام شد.');
  } catch(e){showToast('❌ '+e.message);}
@@ -2666,7 +2667,7 @@ async function saveUserProfile() {
         sessionStorage.removeItem('izinPendingVerificationMode');
         pendingVerificationMode = '';
         apiAuthenticated = true;
-        state = Object.assign(state, adminResult.state || {});
+        state = mergeAppState(adminResult.state || {});
         state.user = adminResult.user;
         state.role = 'admin';
         closeModal('welcomeUserModal');
