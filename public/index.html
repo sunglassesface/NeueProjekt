@@ -1805,12 +1805,11 @@
 <!-- ==================== MODAL 0: USER ENTRY ==================== -->
 <div class="modal-backdrop open" id="welcomeUserModal">
   <div class="modal-card">
-    <div id="userNameStep" style="display:none;">
+    <div id="userNameStep" style="display:block;">
       <h3>👋 Willkommen!</h3>
       <div class="nav-actions" style="margin:8px 0 12px;">
-        <button class="btn-pri de" id="registerModeBtn" onclick="setUserEntryMode('register')">Neues Konto</button>
-        <button class="btn-sec de" id="loginModeBtn" onclick="setUserEntryMode('login')">Mit ID anmelden</button>
-        <button class="btn-sec de" id="adminModeBtn" onclick="openAdminPasswordPrompt()">Administrator-Anmeldung</button>
+        <button class="btn-pri de" id="registerModeBtn" onpointerdown="handleAdminPairPointer(event,'register')" onclick="handleAdminPairClick(event,'register'); if (!event.defaultPrevented) setUserEntryMode('register')">Neues Konto</button>
+        <button class="btn-sec de" id="loginModeBtn" onpointerdown="handleAdminPairPointer(event,'login')" onclick="handleAdminPairClick(event,'login'); if (!event.defaultPrevented) setUserEntryMode('login')">Mit ID anmelden</button>
       </div>
       <div id="registerFields">
         <input type="text" class="fa-input de" id="firstNameInput" placeholder="Vorname" autocomplete="given-name" style="text-align:left;">
@@ -1825,11 +1824,11 @@
       <p id="verificationHelp" style="font-size:12px;color:var(--text-muted);text-align:center;margin:5px 0 10px;">ابتدا درخواست کد را ارسال کنید؛ مدیر کد شش‌رقمی را در اختیار شما می‌گذارد یا درخواست را تأیید می‌کند.</p>
       <div class="nav-actions" style="margin-top:6px;">
         <button class="btn-sec de" onclick="backToRoleSelect()">Zurück</button>
-        $1
-        <button class="btn-sec de" id="cancelVerificationBtn" style="display:none;" onclick="cancelPendingVerification()">Anfrage abbrechen</button>
+        <button class="btn-pri de" id="userEntrySubmitBtn" onclick="saveUserProfile()">Code anfordern</button>
+        <button class="btn-sec de" id="cancelVerificationBtn" style="display:none;" onclick="cancelPendingVerification()">Annullieren & Namen ändern</button>
       </div>
     </div>
-    <div id="adminLoginStep" style="display:block;">
+    <div id="adminLoginStep" style="display:none;">
       <h3>🛡️ Administrator</h3>
       <p class="de">Administrator-ID und Passwort eingeben:</p>
       <input type="text" class="de-input" id="adminIdInput" placeholder="Administrator-ID" inputmode="numeric" value="1" autocomplete="username" style="margin-bottom:10px;">
@@ -2806,7 +2805,7 @@ function handleAdminPairPointer(event, key) {
   adminPairPointers.set(event.pointerId, key);
   if (adminPairPointers.size >= 2) {
     const keys = new Set(adminPairPointers.values());
-    if (keys.has('akk') && keys.has('fehler')) {
+    if (keys.has('register') && keys.has('login')) {
       adminPairTriggered = true;
       suppressAdminPairClicks = 2;
       adminPairPointers.clear();
@@ -5833,12 +5832,12 @@ window.addEventListener('DOMContentLoaded', async () => {
     openView('home');
   }
 
-  // Always show the sign-in gate on a fresh page load.
-  // The learning interface remains behind this modal until authentication succeeds.
-  // Keep the administrator sign-in form visible as the initial screen.
-  document.getElementById('userNameStep').style.display = 'none';
-  document.getElementById('adminLoginStep').style.display = 'block';
+  // Fresh visits show the regular welcome screen. Administrator login is hidden
+  // and can only be opened by simultaneously pressing "Neues Konto" + "Mit ID anmelden".
+  document.getElementById('userNameStep').style.display = 'block';
+  document.getElementById('adminLoginStep').style.display = 'none';
   document.getElementById('welcomeUserModal').classList.add('open');
+  syncPendingVerificationUI();
 });
 </script>
 </body>
