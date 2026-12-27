@@ -343,7 +343,16 @@ export default async function handler(req, res) {
     if (path === '/auth/me' && req.method === 'GET') {
       const claims = getSession(req);
       if (!claims) return json(res, 200, { authenticated: false });
-      if (claims.role === 'admin') return json(res, 200, { authenticated: true, user: { id: -1, firstName: 'Administrator', lastName: '', role: 'admin' }, state: {} });
+      if (claims.role === 'admin') {
+        const rawAdminState = await readSetting(req.env.DB, 'admin_learning_state');
+        let adminState = {};
+        try { adminState = rawAdminState ? JSON.parse(rawAdminState) : {}; } catch { adminState = {}; }
+        return json(res, 200, {
+          authenticated: true,
+          user: { id: -1, firstName: 'Administrator', lastName: '', role: 'admin' },
+          state: adminState && typeof adminState === 'object' && !Array.isArray(adminState) ? adminState : {}
+        });
+      }
       const rows = await db(req.env.DB, `app_users?select=*&id=eq.${Number(claims.uid)}&limit=1`);
       const user = rows[0];
       if (!user || user.locked) { clearSession(res); return json(res, 200, { authenticated: false }); }
@@ -353,22 +362,34 @@ export default async function handler(req, res) {
     if (path === '/state' && (req.method === 'GET' || req.method === 'PUT')) {
       const claims = await requireSession(req, req.env.DB);
       if (req.method === 'GET') {
-        if (claims.role === 'admin') return json(res, 200, { state: {} });
+        if (claims.role === 'admin') {
+          const raw = await readSetting(req.env.DB, 'admin_learning_state');
+          let saved = {};
+          try { saved = raw ? JSON.parse(raw) : {}; } catch { saved = {}; }
+          return json(res, 200, { state: saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {} });
+        }
         const rows = await db(req.env.DB, `app_users?select=data&id=eq.${Number(claims.uid)}&limit=1`);
         return json(res, 200, { state: rows[0]?.data || {} });
       }
       const incoming = req.body?.state;
       if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) throw fail('ساختار اطلاعات ارسالی معتبر نیست.');
-      const targetId = claims.role === 'admin' ? Number(incoming.user?.id || 0) : Number(claims.uid);
-      if (!Number.isSafeInteger(targetId) || targetId <= 0) {
-        if (claims.role === 'admin') return json(res, 200, { ok: true, skipped: true });
-        throw fail('شناسه کاربر معتبر نیست.', 400);
+      if (claims.role === 'admin') {
+        // Administrator has no app_users row (its public ID is -1).
+        // Persist the administrator's complete learning state separately in D1.
+        const adminState = {
+          ...incoming,
+          user: { ...(incoming.user || {}), id: -1, firstName: 'Administrator', lastName: '', role: 'admin' }
+        };
+        await writeSetting(req.env.DB, 'admin_learning_state', JSON.stringify(adminState));
+        return json(res, 200, { ok: true, storage: 'd1', scope: 'admin' });
       }
+      const targetId = Number(claims.uid);
+      if (!Number.isSafeInteger(targetId) || targetId <= 0) throw fail('شناسه کاربر معتبر نیست.', 400);
       const rows = await db(req.env.DB, `app_users?select=id,first_name,last_name,serial&id=eq.${targetId}&limit=1`);
       if (!rows[0]) throw fail('کاربر موردنظر پیدا نشد.', 404);
       const data = { ...incoming, user: { ...(incoming.user || {}), id: rows[0].id, firstName: rows[0].first_name, lastName: rows[0].last_name, serial: String(rows[0].serial).trim() } };
       await db(req.env.DB, `app_users?id=eq.${targetId}`, { method: 'PATCH', body: JSON.stringify({ data }) });
-      return json(res, 200, { ok: true });
+      return json(res, 200, { ok: true, storage: 'd1', scope: 'user' });
     }
 
     if (path === '/settings/demo' && req.method === 'GET') {
