@@ -440,10 +440,14 @@ export default async function handler(req, res) {
         mode: row.mode,
         firstName: row.first_name || '',
         lastName: row.last_name || '',
+        first_name: row.first_name || '',
+        last_name: row.last_name || '',
         userId: row.user_id ?? null,
+        user_id: row.user_id ?? null,
         code: String(row.code || ''),
         status: row.status || 'pending',
-        createdAt: row.created_at || ''
+        createdAt: row.created_at || '',
+        created_at: row.created_at || ''
       }));
       return json(res, 200, {
         requests,
