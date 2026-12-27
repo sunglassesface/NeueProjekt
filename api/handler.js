@@ -132,11 +132,11 @@ async function db(d1, path, options = {}) {
   return rows;
 }
 async function getVerification(d1, id) {
-  const row = await d1.prepare('SELECT * FROM verification_requests WHERE id = ?').bind(id).first();
+  const row = await d1.prepare('SELECT * FROM access_code_requests WHERE id = ?').bind(id).first();
   return row ? { id:row.id, mode:row.mode, firstName:row.first_name, lastName:row.last_name, userId:row.user_id, code:row.code, status:row.status, createdAt:row.created_at, approvedAt:row.approved_at } : null;
 }
 async function deleteVerification(d1, id) {
-  await d1.prepare('DELETE FROM verification_requests WHERE id = ?').bind(id).run();
+  await d1.prepare('DELETE FROM access_code_requests WHERE id = ?').bind(id).run();
 }
 const hashPassword = password => scryptSync(String(password), env('PASSWORD_PEPPER'), 64).toString('hex');
 function passwordMatches(password, storedHash) {
@@ -222,7 +222,7 @@ export default async function handler(req, res) {
       return json(res, 200, { ok: true, storage: 'd1' });
     }
 
-    if (path === '/auth/request-code' && req.method === 'POST') {
+    if (path === '/auth/access-code-requests' && req.method === 'POST') {
       const mode = req.body?.mode === 'login' ? 'login' : 'register';
       let request;
       if (mode === 'register') {
@@ -242,7 +242,7 @@ export default async function handler(req, res) {
       const code = String(randomBytes(4).readUInt32BE(0) % 1000000).padStart(6, '0');
       const record = { id:requestId, ...request, code, status:'pending', createdAt:new Date().toISOString() };
       const inserted = await req.env.DB.prepare(`
-        INSERT INTO verification_requests (id, mode, first_name, last_name, user_id, code, status, created_at)
+        INSERT INTO access_code_requests (id, mode, first_name, last_name, user_id, code, status, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         RETURNING id, status, created_at
       `).bind(requestId, record.mode, record.firstName || null, record.lastName || null, record.userId || null, record.code, record.status, record.createdAt).first();
@@ -424,14 +424,14 @@ export default async function handler(req, res) {
       return json(res, 200, { ok: true, config });
     }
 
-    if (path === '/admin/verification-requests' && req.method === 'GET') {
+    if (path === '/admin/access-code-requests' && req.method === 'GET') {
       await requireSession(req, req.env.DB, true);
       // Read directly from the verification table. Keeping this query independent
       // of app_users ensures a pending registration is still visible even before
       // a user row exists (and avoids join/schema issues hiding every request).
       const result = await req.env.DB.prepare(`
         SELECT id, mode, first_name, last_name, user_id, code, status, created_at
-        FROM verification_requests
+        FROM access_code_requests
         ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, created_at DESC
         LIMIT 100
       `).all();
@@ -456,7 +456,7 @@ export default async function handler(req, res) {
       });
     }
 
-    if (path.startsWith('/admin/verification-requests/') && path.endsWith('/approve') && req.method === 'POST') {
+    if (path.startsWith('/admin/access-code-requests/') && path.endsWith('/approve') && req.method === 'POST') {
       await requireSession(req, req.env.DB, true);
       const id = path.split('/').slice(-2)[0];
       if (!/^[a-f0-9]{36}$/.test(id)) throw fail('شناسه درخواست معتبر نیست.');
@@ -466,7 +466,7 @@ export default async function handler(req, res) {
       return json(res, 200, { ok:true });
     }
 
-    if (path.startsWith('/admin/verification-requests/') && req.method === 'DELETE') {
+    if (path.startsWith('/admin/access-code-requests/') && req.method === 'DELETE') {
       await requireSession(req, req.env.DB, true);
       const id = path.split('/').pop();
       if (!/^[a-f0-9]{36}$/.test(id)) throw fail('شناسه درخواست معتبر نیست.');
