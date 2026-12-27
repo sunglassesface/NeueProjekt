@@ -241,9 +241,13 @@ export default async function handler(req, res) {
       const requestId = randomBytes(18).toString('hex');
       const code = String(randomBytes(4).readUInt32BE(0) % 1000000).padStart(6, '0');
       const record = { id:requestId, ...request, code, status:'pending', createdAt:new Date().toISOString() };
-      await req.env.DB.prepare('INSERT INTO verification_requests (id, mode, first_name, last_name, user_id, code, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-        .bind(requestId, record.mode, record.firstName || null, record.lastName || null, record.userId || null, record.code, record.status, record.createdAt).run();
-      return json(res, 201, { requestId, message:'درخواست کد تأیید برای مدیر ارسال شد.' });
+      const inserted = await req.env.DB.prepare(`
+        INSERT INTO verification_requests (id, mode, first_name, last_name, user_id, code, status, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        RETURNING id, status, created_at
+      `).bind(requestId, record.mode, record.firstName || null, record.lastName || null, record.userId || null, record.code, record.status, record.createdAt).first();
+      if (!inserted || inserted.id !== requestId) throw new Error('D1 did not confirm the verification request insert.');
+      return json(res, 201, { requestId, saved: true, message:'درخواست کد تأیید در پایگاه داده ثبت شد و برای مدیر قابل مشاهده است.' });
     }
 
     if (path === '/auth/cancel-code' && req.method === 'POST') {
