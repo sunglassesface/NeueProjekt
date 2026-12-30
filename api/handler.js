@@ -275,6 +275,10 @@ async function upsertVocabularyEntry(d1, entry, source = null) {
       ON CONFLICT(source_key) DO UPDATE SET title=excluded.title, metadata_json=excluded.metadata_json
     `).bind(sourceId, String(source.key), String(source.title).slice(0, 180), String(source.type || 'lesson'), JSON.stringify(parseJsonObject(source.metadata))).run();
     const actualSource = await d1.prepare('SELECT id FROM german_vocabulary_sources WHERE source_key = ?').bind(String(source.key)).first();
+    await d1.prepare(`
+      INSERT OR IGNORE INTO german_vocabulary_source_links (vocabulary_id, source_id, section_ref)
+      VALUES (?, ?, ?)
+    `).bind(canonicalId, actualSource.id, String(source.section || '').slice(0, 180)).run();
     if (entry.example) {
       const exampleId = 'gve_' + createHash('sha256').update(canonicalId + '|' + actualSource.id + '|' + String(entry.example)).digest('hex').slice(0, 24);
       await d1.prepare(`
@@ -314,15 +318,20 @@ export default async function handler(req, res) {
         LIMIT 1
       `).bind(form, form).first();
       if (!row) return json(res, 200, { found:false });
-      const [forms, examples] = await Promise.all([
+      const [forms, examples, sources] = await Promise.all([
         req.env.DB.prepare('SELECT form, translation_fa, form_kind, tense, grammatical_person, grammar_case, article_type FROM german_vocabulary_forms WHERE vocabulary_id = ? ORDER BY form').bind(row.id).all(),
         req.env.DB.prepare(`
           SELECT e.german_text, e.translation_fa, e.section_ref, s.title AS source_title, s.source_key
           FROM german_vocabulary_examples e LEFT JOIN german_vocabulary_sources s ON s.id=e.source_id
           WHERE e.vocabulary_id = ? ORDER BY e.created_at DESC LIMIT 40
+        `).bind(row.id).all(),
+        req.env.DB.prepare(`
+          SELECT s.title, s.source_key, l.section_ref FROM german_vocabulary_source_links l
+          JOIN german_vocabulary_sources s ON s.id=l.source_id
+          WHERE l.vocabulary_id = ? ORDER BY s.title
         `).bind(row.id).all()
       ]);
-      return json(res, 200, { found:true, entry:{ ...row, conjugations:parseJsonObject(row.conjugations_json), adjectiveDeclensions:parseJsonObject(row.adjective_declensions_json), metadata:parseJsonObject(row.metadata_json), forms:forms.results || [], examples:examples.results || [] } });
+      return json(res, 200, { found:true, entry:{ ...row, conjugations:parseJsonObject(row.conjugations_json), adjectiveDeclensions:parseJsonObject(row.adjective_declensions_json), metadata:parseJsonObject(row.metadata_json), forms:forms.results || [], examples:examples.results || [], sources:sources.results || [] } });
     }
 
     if (path === '/vocabulary/resolve' && req.method === 'POST') {
@@ -348,7 +357,11 @@ export default async function handler(req, res) {
       const entries = Array.isArray(req.body?.entries) ? req.body.entries : [];
       if (entries.length > 1500) throw fail('تعداد واژه‌های ارسالی بیش از حد مجاز است.');
       let processed = 0;
-      for (const entry of entries) { await upsertVocabularyEntry(req.env.DB, entry); processed++; }
+      for (const entry of entries) {
+        const catalog = entry?.metadata?.catalog || 'project-content';
+        await upsertVocabularyEntry(req.env.DB, entry, { key:'legacy-lexicon:'+catalog, title:'واژه‌نامهٔ داخلی پروژه: '+catalog, type:'lexicon', section:catalog });
+        processed++;
+      }
       await writeSetting(req.env.DB, 'german_vocabulary_catalog_hash', catalogHash);
       return json(res, 200, { ok:true, processed, unchanged:false });
     }
