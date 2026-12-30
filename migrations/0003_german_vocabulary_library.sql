@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS german_vocabulary (
 CREATE TABLE IF NOT EXISTS german_vocabulary_forms (
   normalized_form TEXT PRIMARY KEY,
   form TEXT NOT NULL,
+  translation_fa TEXT NOT NULL DEFAULT '',
   vocabulary_id TEXT NOT NULL,
   form_kind TEXT NOT NULL DEFAULT 'inflection',
   tense TEXT,
