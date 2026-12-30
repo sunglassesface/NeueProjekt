@@ -2364,7 +2364,9 @@ async function verifyAdminLogin(){
   const r = await apiRequest('/auth/admin-id',{method:'POST',body:{id,serial:'8168',password}});
   apiAuthenticated=true;state=mergeAppState(r.state||{});state.user=r.user;state.role='admin';
   closeModal('welcomeUserModal');updateAdminUI();renderUserBadge();startAdminRequestBadgePolling();
-  await openAdminUsersModal();showToast('🛡️ ورود مدیر از طریق سرور انجام شد.');
+  navStack = ['home'];
+  openView('home');
+  showToast('🛡️ ورود مدیر موفق بود؛ صفحه اصلی باز شد. پنل مدیریت از منوی مدیر قابل دسترسی است.');
  } catch(e){showToast('❌ '+e.message);}
 }
 
@@ -2961,6 +2963,7 @@ async function verifyDemoPassword() {
 }
 
 let demoAdjExpanded = true;
+let grammarAdminExpanded = true;
 let demoPanelScope = 'global'; // 'global' (from Admin hamburger menu) | 'user' (from 3-button combo inside a user)
 
 function openDemoControlPanel(scopeArg) {
@@ -3000,6 +3003,18 @@ function openDemoControlPanel(scopeArg) {
     `;
   }).join('');
 
+  const grammarTopics = [
+    ['zu','Infinitiv mit zu'],['k1','Konjunktiv I'],['k2','Konjunktiv II'],
+    ['dass','dass'],['sowohl','sowohl ... als auch'],['entweder','entweder ... oder'],['weder','weder ... noch']
+  ];
+  const grammarRows = grammarTopics.map(([id,title]) => {
+    const key = 'grammar-' + id;
+    const isOpen = state.demoOverrides[key] !== false;
+    return `<div class="demo-toggle-row">
+      <span style="flex:1;font-weight:700;font-size:12px;">📚 ${title}</span>
+      <button class="switch-btn ${isOpen ? 'open' : 'locked'}" onclick="toggleDemoStageLock('${key}')">${isOpen ? '🔓 باز' : '🔒 قفل'}</button>
+    </div>`;
+  }).join('');
   container.innerHTML = `
     <div class="demo-group-header" onclick="demoAdjExpanded=!demoAdjExpanded; openDemoControlPanel(demoPanelScope);">
       <span class="de">📘 Adjektiv</span>
@@ -3014,6 +3029,10 @@ function openDemoControlPanel(scopeArg) {
         ${akkOpen ? '🔓 باز' : '🔒 قفل'}
       </button>
     </div>
+    <div class="demo-group-header" style="margin-top:12px;" onclick="grammarAdminExpanded=!grammarAdminExpanded; openDemoControlPanel(demoPanelScope);">
+      <span>📚 جزوه‌های گرامر جدید</span><span>${grammarAdminExpanded ? '▼' : '◀'}</span>
+    </div>
+    <div class="demo-group-body" style="display:${grammarAdminExpanded ? 'block' : 'none'};">${grammarRows}</div>
   `;
   document.getElementById('demoControlModal').classList.add('open');
 }
@@ -3055,6 +3074,9 @@ function demoSetAll(openAll) {
     state.demoOverrides[st.id] = openAll;
   });
   state.demoOverrides['akk'] = openAll;
+  ['zu','k1','k2','dass','sowohl','entweder','weder'].forEach(id => {
+    state.demoOverrides['grammar-' + id] = openAll;
+  });
   state.demoMode = true;
   saveState();
   syncCurrentUserToRegistry();
@@ -5922,7 +5944,15 @@ window.addEventListener('DOMContentLoaded', async () => {
   // and can only be opened by simultaneously pressing "Neues Konto" + "Mit ID anmelden".
   document.getElementById('userNameStep').style.display = 'block';
   document.getElementById('adminLoginStep').style.display = 'none';
-  document.getElementById('welcomeUserModal').classList.add('open');
+  // Only unauthenticated visitors should see the welcome/login modal.
+  // Restored admin and user sessions stay on the application home screen.
+  if (!apiAuthenticated || !state.role || !state.user) {
+    document.getElementById('welcomeUserModal').classList.add('open');
+  } else {
+    closeModal('welcomeUserModal');
+    navStack = ['home'];
+    openView('home');
+  }
   syncPendingVerificationUI();
 });
 </script>
