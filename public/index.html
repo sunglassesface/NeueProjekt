@@ -3560,6 +3560,31 @@ function buildGermanVocabularyCatalog() {
   return [...entries.values()];
 }
 
+
+const GERMAN_VOCABULARY_EXAMPLES_VERSION = 'german-lesson-examples-2026-12-30-v1';
+function buildGermanVocabularyExamples() {
+  const found=new Map();
+  const addHtml=(html,sourceKey,sourceTitle,section)=>{
+    if(!html)return;
+    const parsed=new DOMParser().parseFromString(String(html),'text/html');
+    parsed.querySelectorAll('.ex-row').forEach(row=>{
+      const germanText=String(row.querySelector('.ex-row-de')?.textContent||'').replace(/\s+/g,' ').trim();
+      const translationFa=String(row.querySelector('.ex-row-fa')?.textContent||'').replace(/\s+/g,' ').trim();
+      if(!germanText)return;
+      const tokens=germanText.match(/[a-zA-ZäöüÄÖÜß]+/g)||[];
+      for(const token of tokens){
+        const key=token.toLocaleLowerCase('de-DE')+'|'+sourceKey+'|'+germanText;
+        if(!found.has(key))found.set(key,{form:token,germanText,translationFa,sourceKey,sourceTitle,section});
+      }
+    });
+  };
+  for(const stage of STAGES||[]){
+    try{addHtml(getLessonHTML(stage.cat,stage.kasus),'adjektiv:'+stage.id,'Adjektiv · '+stage.title,stage.title);}catch(error){console.warn('Could not index lesson examples:',stage.id,error);}
+  }
+  try{addHtml(getAkkusativLessonHTML(),'akkusativ:core','Akkusativ · درس‌نامهٔ اصلی','Akkusativ');}catch(error){console.warn('Could not index Akkusativ examples:',error);}
+  return [...found.values()];
+}
+
 async function ensureGermanVocabularyCatalog() {
   if (!apiAuthenticated || !state.user || Number(state.user.id) <= 0) return;
   if (germanVocabularyCatalogSync) return germanVocabularyCatalogSync;
@@ -3567,6 +3592,9 @@ async function ensureGermanVocabularyCatalog() {
     const entries=buildGermanVocabularyCatalog();
     const result=await apiRequest('/vocabulary/catalog',{method:'POST',body:{catalogHash:GERMAN_VOCABULARY_CATALOG_VERSION,entries}});
     console.info('German vocabulary catalog:',result);
+    const examples=buildGermanVocabularyExamples();
+    const exampleResult=await apiRequest('/vocabulary/examples/bulk',{method:'POST',body:{catalogHash:GERMAN_VOCABULARY_EXAMPLES_VERSION,items:examples}});
+    console.info('German vocabulary examples:',exampleResult);
     // Link legacy per-user word lists to the new shared vocabulary IDs without losing progress.
     let linked=false;
     for(const [list,status] of [[state.newWords||[],'new'],[state.learnedWords||[],'learned']]) {
