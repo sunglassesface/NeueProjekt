@@ -315,7 +315,7 @@ export default async function handler(req, res) {
       `).bind(form, form).first();
       if (!row) return json(res, 200, { found:false });
       const [forms, examples] = await Promise.all([
-        req.env.DB.prepare('SELECT form, form_kind, tense, grammatical_person, grammar_case, article_type FROM german_vocabulary_forms WHERE vocabulary_id = ? ORDER BY form').bind(row.id).all(),
+        req.env.DB.prepare('SELECT form, translation_fa, form_kind, tense, grammatical_person, grammar_case, article_type FROM german_vocabulary_forms WHERE vocabulary_id = ? ORDER BY form').bind(row.id).all(),
         req.env.DB.prepare(`
           SELECT e.german_text, e.translation_fa, e.section_ref, s.title AS source_title, s.source_key
           FROM german_vocabulary_examples e LEFT JOIN german_vocabulary_sources s ON s.id=e.source_id
