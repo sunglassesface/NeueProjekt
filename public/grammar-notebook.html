@@ -22,13 +22,24 @@ p{margin:7px 0}.muted{color:var(--muted);font-size:13px}.grid{display:grid;grid-
 @media(max-width:540px){.grid{grid-template-columns:1fr 1fr}.topic{min-height:145px;padding:11px}.wrap{padding-inline:11px}.hero,.lesson{padding:14px}}
 </style></head>
 <body>
-<header><div class="head"><div><div class="brand">Izin Deutsch · جزوه گرامر</div><div class="muted">آموزش قدم‌به‌قدم برای فارسی‌زبان‌ها</div></div><button onclick="location.href='/'">صفحه اصلی</button></div></header>
+<header><div class="head"><div><div class="brand">Izin Deutsch · جزوه گرامر</div><div class="muted">آموزش قدم‌به‌قدم برای فارسی‌زبان‌ها</div></div><button onclick="showHome()">بازگشت به فهرست جزوه‌ها</button></div></header>
 <main class="wrap">
 <section id="home">
 <div class="hero"><h1>دفترچه هفت مبحث مهم گرامر آلمانی</h1><p>هر مبحث جداگانه تنظیم شده است. درس‌ها را به ترتیب بخوان؛ عجله نکن. اول قاعده را بفهم، بعد مثال را بررسی کن و در پایان تمرین را حل کن.</p><span class="tag">شروع ساده · حرکت تدریجی به B1/B2</span></div>
 <div class="grid" id="topicGrid"></div>
 </section>
 <section id="lessonView" class="hidden"><div class="actions"><button class="back" onclick="showHome()">← برگشت به فهرست</button><span class="tag" id="lessonLevel"></span></div><article class="lesson" id="lessonBody"></article><div class="actions"><button class="back" id="prevBtn" onclick="move(-1)">درس قبلی</button><button class="primary" id="nextBtn" onclick="move(1)">درس بعدی</button></div></section>
+<section id="practiceView" class="hidden">
+  <div class="actions"><button class="back" onclick="showLesson()">← بازگشت به آموزش</button><span class="tag" id="practiceLevel"></span></div>
+  <article class="lesson"><h1 id="practiceTitle"></h1><p class="muted" id="practiceSubtitle"></p><div class="progress"><span id="practiceProgress"></span></div><div class="scoreline" id="practiceScore"></div></article>
+  <div class="actions" id="practiceTabs">
+    <button class="primary" data-mode="mc" onclick="switchExerciseMode('mc')">چهارگزینه‌ای · ۵۰ مثال</button>
+    <button data-mode="blank" onclick="switchExerciseMode('blank')">خانه‌خالی · ۵۰ مثال</button>
+    <button data-mode="write" onclick="switchExerciseMode('write')">نوشتاری · ۵۰ مثال</button>
+  </div>
+  <div id="exerciseList"></div>
+  <div class="actions"><button class="back" onclick="showLesson()">بازگشت به جزوه</button><button class="primary" onclick="showHome()">فهرست جزوه‌ها</button></div>
+</section>
 </main>
 <script>
 const lessons = [
@@ -140,40 +151,170 @@ function setAnswerProgress(id,key,correct){
  if(!appState.grammarNotebookProgress[id])appState.grammarNotebookProgress[id]={answers:{}};
  const p=appState.grammarNotebookProgress[id];if(!p.answers)p.answers={};
  if(correct)p.answers[key]=true;
- p.completed=Object.keys(p.answers).filter(k=>p.answers[k]).length>=5;
+ p.completed=Object.keys(p.exerciseAnswers||{}).filter(k=>p.exerciseAnswers[k]).length>=150;
  saveNotebookProgress();
 }
-function showHome(){document.getElementById('home').classList.remove('hidden');document.getElementById('lessonView').classList.add('hidden');window.scrollTo(0,0)}
+function showHome(){document.getElementById('home').classList.remove('hidden');document.getElementById('lessonView').classList.add('hidden');document.getElementById('practiceView').classList.add('hidden');window.scrollTo(0,0)}
+function showLesson(){document.getElementById('home').classList.add('hidden');document.getElementById('practiceView').classList.add('hidden');document.getElementById('lessonView').classList.remove('hidden');window.scrollTo(0,0)}
 function openLesson(i){
  current=i;const l=lessons[i];
  if(!isLessonUnlocked(l.id)){alert('این جزوه فعلاً توسط مدیر قفل شده است.');return;}
- document.getElementById('home').classList.add('hidden');document.getElementById('lessonView').classList.remove('hidden');
+ document.getElementById('home').classList.add('hidden');document.getElementById('practiceView').classList.add('hidden');document.getElementById('lessonView').classList.remove('hidden');
  document.getElementById('lessonLevel').textContent=l.level;
- const tasks=practiceTasks[l.id]||[];
  document.getElementById('lessonBody').innerHTML='<h1>'+l.title+'</h1><p class="muted">'+l.fa+'</p><div class="rule">'+l.intro+'</div>'+
  l.sections.map((s,n)=>'<section class="step"><strong>'+s[0]+'</strong><p>'+s[1]+'</p><div class="example">'+s[2]+'</div></section>').join('')+
- '<h2>بخش اول: تمرین چندگزینه‌ای</h2>'+l.quiz.map((q,n)=>'<div class="quiz"><strong>'+(n+1)+'. '+q[0]+'</strong>'+q[1].map((c,j)=>'<button class="choice" data-q="'+n+'" data-a="'+j+'">'+String.fromCharCode(65+j)+') '+c+'</button>').join('')+'<div class="feedback" id="fb'+n+'"></div></div>').join('')+
- '<h2>بخش دوم: تمرین نوشتاری</h2>'+tasks.map((t,n)=>'<div class="practice-task"><strong>'+(n+1)+'. '+t.prompt+'</strong><input id="taskInput'+n+'" autocomplete="off" placeholder="پاسخ آلمانی را بنویسید"><button class="choice" style="margin-top:8px" onclick="checkWrittenTask('+n+')">بررسی پاسخ</button><div class="task-result" id="taskResult'+n+'"></div></div>').join('')+
- '<div class="scoreline" id="lessonScore"></div><p class="muted">پاسخ درست ذخیره می‌شود. اگر اشتباه بود، دوباره تلاش کن.</p>';
- document.querySelectorAll('.choice[data-q]').forEach(b=>b.onclick=()=>answer(b));
- refreshLessonScore();document.getElementById('prevBtn').disabled=i===0;
+ '<div class="rule"><strong>حالا نوبت تمرین است.</strong><p>برای این مبحث سه بخش تمرینی جداگانه با ۵۰ مثال در هر بخش آماده شده است.</p><div class="actions"><button class="primary" onclick="openExercises()">رفتن به تمرین‌ها · ۱۵۰ مثال</button></div></div>';
+ document.getElementById('prevBtn').disabled=i===0;
  document.getElementById('nextBtn').textContent=i===lessons.length-1?'بازگشت به فهرست':'درس بعدی';window.scrollTo(0,0);
 }
-function refreshLessonScore(){const l=lessons[current];const n=answeredCount(l.id);const el=document.getElementById('lessonScore');if(el)el.textContent='پیشرفت این مبحث: '+n+' از ۵ تمرین درست';}
-function answer(btn){
- const l=lessons[current],q=Number(btn.dataset.q),a=Number(btn.dataset.a),correct=l.quiz[q][2],ok=a===correct;
- const group=document.querySelectorAll('.choice[data-q="'+q+'"]');
- group.forEach(x=>{if(Number(x.dataset.a)===correct)x.classList.add('correct');if(ok)x.disabled=true;});
- if(!ok)btn.classList.add('wrong');
- document.getElementById('fb'+q).textContent=(ok?'آفرین، پاسخ درست است. ':'هنوز درست نیست؛ دوباره تلاش کن. ')+l.quiz[q][3];
- if(ok){setAnswerProgress(l.id,'q'+q,true);refreshLessonScore();}
+function exerciseRows(id){
+ const names=['Ali','Sara','Mia','Tom','Lena'];
+ const places=['in Berlin','in Hamburg','in der Schule','zu Hause','in der Stadt'];
+ const times=['heute','morgen','am Montag','am Abend','nächste Woche'];
+ const rows={
+ zu:[
+  ['Ich versuche, ___ .','Deutsch zu lernen','من تلاش می‌کنم آلمانی یاد بگیرم.','بعد از versuche مصدر با zu می‌آید.',['Deutsch lernen','zu Deutsch lernen','Deutsch zu lerne']],
+  ['Sie hofft, ___ .','eine Arbeit zu finden','او امید دارد کاری پیدا کند.','مصدر دارای zu در پایان می‌آید.',['eine Arbeit finden','zu eine Arbeit finden','eine Arbeit finden zu']],
+  ['Wir planen, ___ .','nach Deutschland zu fahren','ما برنامه داریم به آلمان سفر کنیم.','ساختار planen, ... zu + Infinitiv.',['nach Deutschland fahren','zu nach Deutschland fahren','nach Deutschland zu fahren']],
+  ['Er hat vergessen, ___ .','die Tür zu schließen','او فراموش کرده دروازه را ببندد.','بعد از vergessen مصدر با zu می‌آید.',['die Tür schließen','zu die Tür schließen','die Tür schließen zu']],
+  ['Ich habe keine Zeit, ___ .','lange zu warten','وقت ندارم زیاد منتظر بمانم.','zu پیش از مصدر قرار می‌گیرد.',['lange warten','zu lange warten','lange warten zu']],
+  ['Sie versucht, ___ .','früh aufzustehen','او تلاش می‌کند زود بیدار شود.','در فعل جداشدنی zu میان پیشوند و ریشه می‌آید.',['zu aufstehen','auf zu stehen','früh aufstehen']],
+  ['Wir freuen uns, ___ .','dich zu sehen','ما خوشحالیم تو را می‌بینیم.','بعد از freuen uns مصدر با zu می‌آید.',['dich sehen','zu dich sehen','dich sehen zu']],
+  ['Er hat beschlossen, ___ .','mehr zu üben','او تصمیم گرفته بیشتر تمرین کند.','beschließen با مصدر zu استفاده می‌شود.',['mehr üben','zu mehr üben','mehr üben zu']],
+  ['Ich lerne Deutsch, um ___ .','in Deutschland zu arbeiten','آلمانی می‌خوانم تا در آلمان کار کنم.','برای هدف از um ... zu استفاده می‌شود.',['in Deutschland arbeiten','um in Deutschland arbeiten','zu arbeiten in Deutschland']],
+  ['Sie bittet mich, ___ .','ihr zu helfen','او از من می‌خواهد کمکش کنم.','مصدر با zu در پایان عبارت می‌آید.',['ihr helfen','zu ihr helfen','ihr helfen zu']]
+ ],
+ k1:[
+  ['Ali sagt, er ___ müde.','sei','علی می‌گوید که خسته است.','sei شکل Konjunktiv I از sein است.',['ist','wäre','war']],
+  ['Sara erklärt, sie ___ keine Zeit.','habe','سارا توضیح می‌دهد که وقت ندارد.','habe شکل Konjunktiv I از haben است.',['hat','hätte','hatte']],
+  ['Der Lehrer sagt, die Prüfung ___ leicht.','sei','استاد می‌گوید امتحان آسان است.','برای گزارش سخن از Konjunktiv I استفاده می‌شود.',['ist','wäre','war']],
+  ['Tom berichtet, er ___ morgen kommen.','werde','تام گزارش می‌دهد که فردا خواهد آمد.','werde شکل Konjunktiv I از werden است.',['wird','würde','wurde']],
+  ['Mia sagt, sie ___ Deutsch.','lerne','میا می‌گوید آلمانی می‌خواند.','lerne شکل Konjunktiv I از lernen است.',['lernt','lernte','lernen']],
+  ['Die Zeitung schreibt, es ___ Probleme.','gebe','روزنامه می‌نویسد که مشکلاتی وجود دارد.','gebe شکل Konjunktiv I از geben است.',['gibt','gäbe','gab']],
+  ['Der Arzt sagt, der Patient ___ Ruhe.','brauche','داکتر می‌گوید بیمار به استراحت نیاز دارد.','brauche شکل Konjunktiv I است.',['braucht','brauchte','bräuchte']],
+  ['Sie berichtet, sie ___ in Berlin.','wohne','او گزارش می‌دهد که در برلین زندگی می‌کند.','wohne شکل Konjunktiv I است.',['wohnt','wohnte','wohnen']],
+  ['Der Chef erklärt, die Firma ___ neue Leute.','suche','رئیس توضیح می‌دهد شرکت دنبال افراد جدید است.','suche شکل Konjunktiv I است.',['sucht','suchte','suchen']],
+  ['Er sagt, er ___ das nicht.','wisse','او می‌گوید که این را نمی‌داند.','wisse شکل Konjunktiv I از wissen است.',['weiß','wüsste','wusste']]
+ ],
+ k2:[
+  ['Wenn ich mehr Zeit ___, würde ich lesen.','hätte','اگر وقت بیشتری می‌داشتم، مطالعه می‌کردم.','hätte شکل Konjunktiv II فعل haben است.',['habe','hatte','haben']],
+  ['Wenn ich reich ___, würde ich reisen.','wäre','اگر ثروتمند می‌بودم، سفر می‌کردم.','wäre شکل Konjunktiv II فعل sein است.',['bin','war','sei']],
+  ['Wenn er hier ___, wäre ich froh.','wäre','اگر او این‌جا می‌بود، خوشحال می‌شدم.','برای فرض از wäre استفاده می‌شود.',['ist','sei','war']],
+  ['Ich ___ gern einen Kaffee.','hätte','من با میل یک قهوه می‌داشتم.','درخواست مؤدبانه با hätte ممکن است.',['habe','hatte','habe gern']],
+  ['___ Sie mir bitte helfen?','Könnten','ممکن است لطفاً کمکم کنید؟','Könnten درخواست مؤدبانه است.',['Können','Konnten','Könnt']],
+  ['Wenn wir Urlaub ___, würden wir fahren.','hätten','اگر رخصتی می‌داشتیم، سفر می‌کردیم.','فاعل جمع: hätten.',['haben','hatten','habe']],
+  ['Ich ___ das Auto kaufen, wenn es billiger wäre.','würde','اگر موتر ارزان‌تر می‌بود، آن را می‌خریدم.','würde + مصدر ساختار رایج Konjunktiv II است.',['werde','wurde','wäre']],
+  ['Wenn du früher ___, kämen wir pünktlich.','kämest','اگر زودتر می‌آمدی، به‌موقع می‌رسیدیم.','kämest شکل Konjunktiv II فعل kommen برای du است.',['kommst','kamst','kommest']],
+  ['An deiner Stelle ___ ich warten.','würde','اگر جای تو می‌بودم، منتظر می‌ماندم.','در توصیه فرضی از würde استفاده می‌شود.',['werde','wurde','wäre']],
+  ['Wenn sie gesund ___, könnte sie arbeiten.','wäre','اگر او سالم می‌بود، می‌توانست کار کند.','wäre بیانگر حالت فرضی است.',['ist','sei','war']]
+ ],
+ dass:[
+  ['Ich weiß, dass du heute ___ .','kommst','می‌دانم که امروز می‌آیی.','فعل صرف‌شده در جمله dass در پایان می‌آید.',['du kommst','kommen','kamst']],
+  ['Sie sagt, dass sie müde ___ .','ist','او می‌گوید که خسته است.','فعل ist در پایان جمله وابسته می‌آید.',['sie ist','sein','war']],
+  ['Wir glauben, dass er in Berlin ___ .','wohnt','فکر می‌کنیم او در برلین زندگی می‌کند.','فعل جمله وابسته در آخر می‌آید.',['er wohnt','wohnen','wohnte']],
+  ['Ich hoffe, dass du mir ___ .','hilfst','امیدوارم به من کمک کنی.','hilfst فعل صرف‌شده و در پایان است.',['du hilfst','helfen','half']],
+  ['Er weiß, dass sie Deutsch ___ .','lernt','او می‌داند که او آلمانی می‌خواند.','در جمله dass فعل به آخر می‌رود.',['sie lernt','lernen','lernte']],
+  ['Sie denkt, dass der Zug pünktlich ___ .','kommt','او فکر می‌کند قطار به‌موقع می‌آید.','فعل kommen در پایان جمله قرار دارد.',['der Zug kommt','kommen','kam']],
+  ['Ich finde, dass das Wetter schön ___ .','ist','فکر می‌کنم هوا خوب است.','ist در پایان جمله وابسته است.',['das Wetter ist','sein','war']],
+  ['Wir wissen, dass ihr heute ___ .','arbeitet','می‌دانیم که شما امروز کار می‌کنید.','فعل بعد از dass به پایان می‌رود.',['ihr arbeitet','arbeiten','arbeitet ihr']],
+  ['Er sagt, dass er morgen ___ muss.','arbeiten','او می‌گوید فردا باید کار کند.','با فعل مُدال، مصدر پیش از فعل مُدال می‌آید.',['muss arbeiten','arbeitet','zu arbeiten']],
+  ['Sie glaubt, dass ich die Antwort ___ .','kenne','او باور دارد که من پاسخ را می‌دانم.','فعل صرف‌شده در آخر جمله وابسته است.',['ich kenne','kennen','kannte']]
+ ],
+ sowohl:[
+  ['Ich spreche sowohl Deutsch ___ auch Englisch.','als','من هم آلمانی و هم انگلیسی صحبت می‌کنم.','ساختار ثابت sowohl ... als auch است.',['und','oder','noch']],
+  ['Sie ist sowohl klug ___ auch freundlich.','als','او هم باهوش است و هم مهربان.','بخش دوم با als auch می‌آید.',['und','oder','noch']],
+  ['Er kann sowohl lesen ___ auch schreiben.','als','او هم خوانده می‌تواند و هم نوشته.','دو مصدر با sowohl ... als auch وصل شده‌اند.',['und','oder','noch']],
+  ['Wir besuchen sowohl Berlin ___ auch Hamburg.','als','ما هم برلین و هم هامبورگ را دیدن می‌کنیم.','ساختار دو گزینه مثبت را وصل می‌کند.',['und','oder','noch']],
+  ['Sowohl Ali ___ auch Sara sind hier.','als','هم علی و هم سارا این‌جا هستند.','وقتی دو فاعل وصل شوند، فعل جمع می‌آید.',['und','oder','noch']],
+  ['Sie arbeitet sowohl schnell ___ auch genau.','als','او هم سریع و هم دقیق کار می‌کند.','دو صفت/قید هم‌نوع وصل شده‌اند.',['und','oder','noch']],
+  ['Ich mag sowohl Tee ___ auch Kaffee.','als','من هم چای و هم قهوه را دوست دارم.','جفت درست als auch است.',['und','oder','noch']],
+  ['Er hat sowohl Erfahrung ___ auch Geduld.','als','او هم تجربه دارد و هم حوصله.','دو اسم با ساختار مثبت وصل شده‌اند.',['und','oder','noch']],
+  ['Das Hotel ist sowohl sauber ___ auch günstig.','als','هوتل هم پاک است و هم ارزان.','ساختار دو ویژگی را وصل می‌کند.',['und','oder','noch']],
+  ['Wir lernen sowohl Grammatik ___ auch Wörter.','als','ما هم گرامر و هم واژه‌ها را می‌آموزیم.','als auch دو مفعول را وصل می‌کند.',['und','oder','noch']]
+ ],
+ entweder:[
+  ['Ich trinke entweder Tee ___ Kaffee.','oder','من یا چای می‌نوشم یا قهوه.','جفت ثابت entweder ... oder است.',['und','als','noch']],
+  ['Wir fahren entweder heute ___ morgen.','oder','ما یا امروز می‌رویم یا فردا.','گزینه دوم با oder معرفی می‌شود.',['und','als','noch']],
+  ['Entweder lernst du jetzt, ___ du lernst später.','oder','یا حالا درس می‌خوانی یا بعداً.','oder جمله یا گزینه دوم را وصل می‌کند.',['und','als','noch']],
+  ['Sie nimmt entweder den Bus ___ den Zug.','oder','او یا بس را می‌گیرد یا قطار را.','ساختار انتخابی یا ... یا است.',['und','als','noch']],
+  ['Wir bleiben entweder hier ___ gehen nach Hause.','oder','یا این‌جا می‌مانیم یا به خانه می‌رویم.','گزینه دوم با oder می‌آید.',['und','als','noch']],
+  ['Du kannst entweder anrufen ___ schreiben.','oder','می‌توانی یا زنگ بزنی یا پیام بنویسی.','دو مصدر با entweder ... oder وصل شده‌اند.',['und','als','noch']],
+  ['Er arbeitet entweder am Montag ___ am Dienstag.','oder','او یا دوشنبه کار می‌کند یا سه‌شنبه.','برای انتخاب زمان از oder استفاده می‌شود.',['und','als','noch']],
+  ['Entweder kochen wir, ___ wir bestellen Essen.','oder','یا آشپزی می‌کنیم یا غذا سفارش می‌دهیم.','دو جمله کامل به هم وصل شده‌اند.',['und','als','noch']],
+  ['Sie möchte entweder schlafen ___ spazieren gehen.','oder','او می‌خواهد یا بخوابد یا قدم بزند.','دو مصدر هم‌سطح وصل شده‌اند.',['und','als','noch']],
+  ['Ich nehme entweder das rote ___ das blaue Hemd.','oder','من یا پیراهن سرخ را می‌گیرم یا آبی را.','گزینه دوم با oder می‌آید.',['und','als','noch']]
+ ],
+ weder:[
+  ['Ich trinke weder Tee ___ Kaffee.','noch','من نه چای می‌نوشم و نه قهوه.','جفت ثابت weder ... noch است.',['oder','und','als']],
+  ['Er ist weder müde ___ krank.','noch','او نه خسته است و نه مریض.','noch بخش دوم نفی را می‌آورد.',['oder','und','als']],
+  ['Sie hat weder Zeit ___ Geld.','noch','او نه وقت دارد و نه پول.','دو اسم با weder ... noch نفی می‌شوند.',['oder','und','als']],
+  ['Weder Ali ___ Sara sind da.','noch','نه علی این‌جاست و نه سارا.','دو فاعل با هم، فعل جمع می‌گیرند.',['oder','und','als']],
+  ['Er kann weder lesen ___ schreiben.','noch','او نه خوانده می‌تواند و نه نوشته.','دو مصدر منفی شده‌اند.',['oder','und','als']],
+  ['Das Zimmer ist weder groß ___ hell.','noch','اتاق نه بزرگ است و نه روشن.','noch بخش دوم را وصل می‌کند.',['oder','und','als']],
+  ['Ich habe weder Hunger ___ Durst.','noch','من نه گرسنه‌ام و نه تشنه.','برای نفی دو اسم از ساختار استفاده می‌شود.',['oder','und','als']],
+  ['Sie spricht weder Deutsch ___ Englisch.','noch','او نه آلمانی صحبت می‌کند و نه انگلیسی.','ساختار منفی به noch نیاز دارد.',['oder','und','als']],
+  ['Weder der Lehrer ___ die Schüler kommen.','noch','نه استاد می‌آید و نه شاگردان.','دو فاعل با weder ... noch می‌آیند.',['oder','und','als']],
+  ['Er möchte weder warten ___ gehen.','noch','او نه می‌خواهد منتظر بماند و نه برود.','noch بخش دوم را معرفی می‌کند.',['oder','und','als']]
+ ]
+ };
+ const base=rows[id]||[];
+ const extras=names.map((n,i)=>n);
+ const out=[];
+ for(let round=0;round<5;round++) for(let j=0;j<10;j++){
+  const r=base[j],name=names[round],place=places[round],time=times[round];
+  let sentence=r[0].replace('Ali',name).replace('Sara',name).replace('Berlin',place.replace('in ','')).replace('heute',time);
+  if(id==='zu') sentence=sentence.replace('Ich versuche','Ich versuche').replace('Deutsch zu lernen','Deutsch zu lernen');
+  const ans=r[1], full=sentence.replace('___',ans);
+  out.push({id:id+'-'+round+'-'+j,s:sentence,ans,full,fa:r[2],exp:r[3],opts:[ans,...r[4]].sort((a,b)=>a.localeCompare(b,'de'))});
+ }
+ return out;
 }
-function checkWrittenTask(n){
- const l=lessons[current],task=(practiceTasks[l.id]||[])[n],input=document.getElementById('taskInput'+n),raw=(input.value||'').trim().toLowerCase().replace(/[.!?،,]/g,'').replace(/\\s+/g,' ');
- const accepted=task.answers.map(x=>x.toLowerCase().replace(/[.!?،,]/g,'').replace(/\\s+/g,' '));
- const ok=accepted.includes(raw);const result=document.getElementById('taskResult'+n);
- if(ok){result.textContent='درست است. '+task.hint;input.disabled=true;setAnswerProgress(l.id,'p'+n,true);refreshLessonScore();}
- else result.textContent='هنوز درست نیست. دوباره بررسی کن. راهنما: '+task.hint;
+let exerciseMode='mc';
+function exerciseProgress(id){return appState.grammarNotebookProgress?.[id]?.exerciseAnswers||{}}
+function openExercises(){
+ const l=lessons[current];if(!isLessonUnlocked(l.id))return;
+ document.getElementById('home').classList.add('hidden');document.getElementById('lessonView').classList.add('hidden');document.getElementById('practiceView').classList.remove('hidden');
+ document.getElementById('practiceTitle').textContent='تمرین‌های '+l.title;
+ document.getElementById('practiceSubtitle').textContent=l.fa+' · سه نوع تمرین، هرکدام ۵۰ مثال';
+ document.getElementById('practiceLevel').textContent=l.level;
+ switchExerciseMode('mc');window.scrollTo(0,0);
+}
+function switchExerciseMode(mode){
+ exerciseMode=mode;
+ document.querySelectorAll('#practiceTabs button').forEach(b=>b.classList.toggle('primary',b.dataset.mode===mode));
+ renderExerciseList();
+}
+function renderExerciseList(){
+ const l=lessons[current],items=exerciseRows(l.id),saved=exerciseProgress(l.id);
+ const keys=Object.keys(saved).filter(k=>saved[k]===true),done=keys.length;
+ document.getElementById('practiceScore').textContent='پاسخ‌های درست ثبت‌شده: '+done+' از ۱۵۰';
+ document.getElementById('practiceProgress').style.width=(done/150*100)+'%';
+ const list=document.getElementById('exerciseList');
+ list.innerHTML=items.map((q,i)=>{
+  const key=exerciseMode+'-'+q.id,solved=saved[key]===true;
+  const prompt=exerciseMode==='write'?'جمله کامل آلمانی را بنویسید: '+q.s.replace('___','________'):q.s;
+  const options=exerciseMode==='mc'?'<div class="grid">'+q.opts.map((o,j)=>'<button class="choice" data-i="'+i+'" data-option="'+o.replace(/"/g,'&quot;')+'">'+String.fromCharCode(65+j)+') '+o+'</button>').join('')+'</div>':'';
+  const input=exerciseMode==='mc'?'':'<input class="exercise-input" id="answer-'+i+'" placeholder="'+(exerciseMode==='blank'?'واژه یا عبارت درست':'جمله کامل آلمانی')+'" '+(solved?'disabled':'')+'>';
+  return '<article class="quiz" id="exercise-'+i+'"><div class="q-top"><span class="tag">'+(i+1)+' از ۵۰ · '+(exerciseMode==='mc'?'چهارگزینه‌ای':exerciseMode==='blank'?'خانه خالی':'نوشتاری')+'</span><span class="muted">'+(solved?'تکمیل شده':'باز')+'</span></div><div class="translation">'+q.fa+'</div><p class="de" style="direction:ltr;text-align:left">'+prompt+'</p>'+options+input+'<div class="actions"><button class="primary" onclick="checkExercise('+i+')">بررسی پاسخ</button><button onclick="speakGerman('+JSON.stringify(q.s.replace('___',' '))+')">🔊 تلفظ</button></div><div class="feedback" id="exercise-feedback-'+i+'">'+(solved?'✓ پاسخ درست قبلاً ثبت شده.':'')+'</div></article>';
+ }).join('');
+ list.querySelectorAll('button[data-i]').forEach(b=>b.onclick=()=>checkExercise(Number(b.dataset.i),b.dataset.option));
+}
+function normalizeExercise(v){return String(v||'').trim().toLowerCase().replace(/[.!?،,؛]/g,'').replace(/\s+/g,' ')}
+function checkExercise(i,chosen){
+ const l=lessons[current],q=exerciseRows(l.id)[i],key=exerciseMode+'-'+q.id,saved=exerciseProgress(l.id);
+ const value=exerciseMode==='mc'?chosen:document.getElementById('answer-'+i)?.value||'';
+ const expected=exerciseMode==='write'?q.full: q.ans;
+ const ok=normalizeExercise(value)===normalizeExercise(expected);
+ const fb=document.getElementById('exercise-feedback-'+i);
+ if(ok){
+  if(!appState.grammarNotebookProgress)appState.grammarNotebookProgress={};
+  if(!appState.grammarNotebookProgress[l.id])appState.grammarNotebookProgress[l.id]={answers:{},exerciseAnswers:{}};
+  if(!appState.grammarNotebookProgress[l.id].exerciseAnswers)appState.grammarNotebookProgress[l.id].exerciseAnswers={};
+  appState.grammarNotebookProgress[l.id].exerciseAnswers[key]=true;
+  fb.textContent='✓ درست است. '+q.exp;
+  const input=document.getElementById('answer-'+i);if(input)input.disabled=true;
+  saveNotebookProgress();renderExerciseList();
+ }else fb.textContent='هنوز درست نیست. '+(exerciseMode==='write'?'ساختار کامل جمله را بررسی کن.':'دوباره تلاش کن.')+' راهنما: '+q.exp;
 }
 function move(d){const n=current+d;if(n<0)return showHome();if(n>=lessons.length)return showHome();openLesson(n)}
 loadNotebookContext();
