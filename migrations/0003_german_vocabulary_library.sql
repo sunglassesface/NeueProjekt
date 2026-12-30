@@ -40,6 +40,15 @@ CREATE TABLE IF NOT EXISTS german_vocabulary_sources (
   metadata_json TEXT NOT NULL DEFAULT '{}'
 );
 
+CREATE TABLE IF NOT EXISTS german_vocabulary_source_links (
+  vocabulary_id TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  section_ref TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY(vocabulary_id, source_id, section_ref),
+  FOREIGN KEY (vocabulary_id) REFERENCES german_vocabulary(id) ON DELETE CASCADE,
+  FOREIGN KEY (source_id) REFERENCES german_vocabulary_sources(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS german_vocabulary_examples (
   id TEXT PRIMARY KEY,
   vocabulary_id TEXT NOT NULL,
