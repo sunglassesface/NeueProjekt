@@ -3491,9 +3491,9 @@ function buildGermanVocabularyCatalog() {
   for (const [surface, n] of Object.entries(NOUN_LEXICON || {})) {
     const cleanSurface = String(surface);
     const candidates = [n.mask, n.fem, n.neut].filter(x => x && x !== '—');
-    let articleWord = candidates.find(x => x.replace(/^(der|die|das)\\s+/i,'').toLocaleLowerCase('de-DE') === cleanSurface);
+    let articleWord = candidates.find(x => x.replace(/^(der|die|das)\s+/i,'').toLocaleLowerCase('de-DE') === cleanSurface);
     if (!articleWord) articleWord = candidates[0] || n.pl || cleanSurface;
-    const lemma = articleWord.replace(/^(der|die|das)\\s+/i,'');
+    const lemma = articleWord.replace(/^(der|die|das)\s+/i,'');
     const article = (articleWord.match(/^(der|die|das)/i) || [null])[0];
     const gender = article === 'der' ? 'masculine' : article === 'die' ? 'feminine' : article === 'das' ? 'neuter' : null;
     const key = lemma.toLocaleLowerCase('de-DE');
@@ -3508,8 +3508,8 @@ function buildGermanVocabularyCatalog() {
   const pluralToLemma=new Map();
   for(const [surface,n] of Object.entries(NOUN_LEXICON||{})) {
     const candidates=[n.mask,n.fem,n.neut].filter(x=>x&&x!=='—');
-    const chosen=candidates.find(x=>x.replace(/^(der|die|das)\\s+/i,'').toLocaleLowerCase('de-DE')===surface)||candidates[0];
-    if(chosen&&n.pl) pluralToLemma.set(n.pl.replace(/^(der|die|das)\\s+/i,'').toLocaleLowerCase('de-DE'),chosen.replace(/^(der|die|das)\\s+/i,''));
+    const chosen=candidates.find(x=>x.replace(/^(der|die|das)\s+/i,'').toLocaleLowerCase('de-DE')===surface)||candidates[0];
+    if(chosen&&n.pl) pluralToLemma.set(n.pl.replace(/^(der|die|das)\s+/i,'').toLocaleLowerCase('de-DE'),chosen.replace(/^(der|die|das)\s+/i,''));
   }
   const pluralBase={freunde:'Freund',bücher:'Buch',kinder:'Kind',schuhe:'Schuh',studenten:'Student',häuser:'Haus',eltern:'Eltern',äpfel:'Apfel'};
   for(const [group,items] of Object.entries(NOUN_ITEMS||{})) {
@@ -3519,7 +3519,7 @@ function buildGermanVocabularyCatalog() {
       const article=isPlural?'die':group==='m'?'der':group==='f'?'die':'das';
       const gender=isPlural?'plural':group==='m'?'masculine':group==='f'?'feminine':'neuter';
       const known=NOUN_LEXICON[lemma.toLocaleLowerCase('de-DE')];
-      const knownArticle=[known?.mask,known?.fem,known?.neut].find(x=>x&&x!=='—'&&x.replace(/^(der|die|das)\\s+/i,'').toLocaleLowerCase('de-DE')===lemma.toLocaleLowerCase('de-DE'));
+      const knownArticle=[known?.mask,known?.fem,known?.neut].find(x=>x&&x!=='—'&&x.replace(/^(der|die|das)\s+/i,'').toLocaleLowerCase('de-DE')===lemma.toLocaleLowerCase('de-DE'));
       const forms=[n.noun,n.genNoun,n.datNoun,n.artDef+' '+n.noun,n.akkDef+' '+n.noun,n.datDef+' '+n.noun,n.genDef+' '+n.genNoun,n.artIndef+' '+n.noun,n.akkIndef+' '+n.noun,n.datIndef+' '+n.noun,n.genIndef+' '+n.genNoun];
       add({lemma,translationFa:n.fa,partOfSpeech:'noun',gender,article:(knownArticle?.match(/^(der|die|das)/i)||[])[0]||article,plural:known?.pl|| (isPlural?'die '+n.noun:''),forms:forms.filter(Boolean),metadata:{catalog:'NOUN_ITEMS',genitive:n.genNoun||'',dative:n.datNoun||''}});
     }
