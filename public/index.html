@@ -3541,6 +3541,22 @@ async function ensureGermanVocabularyCatalog() {
     const entries=buildGermanVocabularyCatalog();
     const result=await apiRequest('/vocabulary/catalog',{method:'POST',body:{catalogHash:GERMAN_VOCABULARY_CATALOG_VERSION,entries}});
     console.info('German vocabulary catalog:',result);
+    // Link legacy per-user word lists to the new shared vocabulary IDs without losing progress.
+    let linked=false;
+    for(const [list,status] of [[state.newWords||[],'new'],[state.learnedWords||[],'learned']]) {
+      for(const word of list) {
+        if(word.vocabularyId) continue;
+        try {
+          const info=await resolveCentralVocabulary(word,word.displayFront||word.lemma||'',null);
+          if(info.vocabularyId) {
+            word.vocabularyId=info.vocabularyId;
+            await apiRequest('/vocabulary/progress',{method:'POST',body:{vocabularyId:info.vocabularyId,status}});
+            linked=true;
+          }
+        } catch(error) { console.warn('Legacy word progress link failed:',error); }
+      }
+    }
+    if(linked) saveState();
     return result;
   })().catch(error=>{germanVocabularyCatalogSync=null;console.error('Vocabulary catalog sync failed:',error);});
   return germanVocabularyCatalogSync;
