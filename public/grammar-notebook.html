@@ -11,7 +11,7 @@ header{position:sticky;top:0;background:#101722ed;backdrop-filter:blur(14px);bor
 .hero,.card,.lesson{background:linear-gradient(145deg,#202c3e,#151e2b);border:1px solid var(--line);border-radius:17px;padding:17px;margin-bottom:14px;box-shadow:0 10px 28px #0004}
 h1,h2,h3{line-height:1.55}h1{font-size:21px;color:var(--gold);margin:0 0 7px}h2{font-size:18px;color:var(--gold);margin:0 0 10px}h3{font-size:15px;color:#dce7f5;margin:14px 0 5px}
 p{margin:7px 0}.muted{color:var(--muted);font-size:13px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}.topic{min-height:130px;text-align:right;padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:15px}.topic b{display:block;color:var(--gold);direction:ltr;text-align:left;font-size:16px}.topic small{display:block;color:var(--muted);margin-top:5px}.num{display:inline-grid;place-items:center;width:27px;height:27px;border-radius:9px;background:#34445b;margin-bottom:7px}
-.de{direction:ltr;unicode-bidi:isolate;display:inline-block;font-weight:700;color:#fff}.rule{background:#101a28;border-right:4px solid var(--gold);border-radius:10px;padding:11px 13px;margin:12px 0}.example{background:#111b29;border:1px solid #2c3b50;border-radius:11px;padding:10px 12px;margin:8px 0}.translation{color:#aebaca;font-size:13px}.step{border:1px solid var(--line);border-radius:12px;padding:11px;margin:9px 0;background:#182435}.step strong{color:var(--gold)}.table{width:100%;border-collapse:collapse;margin:10px 0;direction:rtl}.table th,.table td{border:1px solid var(--line);padding:7px;text-align:center}.table th{background:#2b3a50;color:var(--gold)}.table td{background:#111b29}.quiz{background:#1b293b;border:1px solid #40516a;border-radius:13px;padding:13px;margin:14px 0}.choice{display:block;width:100%;text-align:right;margin:7px 0;background:#25354a}.choice.correct{border-color:var(--green);color:#8ce4c2}.choice.wrong{border-color:var(--red);color:#ffabb0}.feedback{font-size:13px;margin-top:8px;color:var(--gold)}
+.de{direction:ltr;unicode-bidi:isolate;display:inline-block;font-weight:700;color:#fff}.gloss-word{display:inline-flex;flex-direction:column;align-items:center;vertical-align:baseline;line-height:1.35;margin:0 2px;cursor:pointer;border-bottom:1px dotted #8ea2bb}.gloss-fa{font:11px/1.35 Tahoma,Arial,sans-serif;color:#c6b48c;direction:rtl;white-space:nowrap}.rule{background:#101a28;border-right:4px solid var(--gold);border-radius:10px;padding:11px 13px;margin:12px 0}.example{background:#111b29;border:1px solid #2c3b50;border-radius:11px;padding:10px 12px;margin:8px 0}.translation{color:#aebaca;font-size:13px}.step{border:1px solid var(--line);border-radius:12px;padding:11px;margin:9px 0;background:#182435}.step strong{color:var(--gold)}.table{width:100%;border-collapse:collapse;margin:10px 0;direction:rtl}.table th,.table td{border:1px solid var(--line);padding:7px;text-align:center}.table th{background:#2b3a50;color:var(--gold)}.table td{background:#111b29}.quiz{background:#1b293b;border:1px solid #40516a;border-radius:13px;padding:13px;margin:14px 0}.choice{display:block;width:100%;text-align:right;margin:7px 0;background:#25354a}.choice.correct{border-color:var(--green);color:#8ce4c2}.choice.wrong{border-color:var(--red);color:#ffabb0}.feedback{font-size:13px;margin-top:8px;color:var(--gold)}
 .practice-task{background:#172536;border:1px solid #40516a;border-radius:13px;padding:13px;margin:12px 0}
 .practice-task input{width:100%;margin-top:8px;padding:11px;border-radius:10px;border:1px solid #52647b;background:#0d1724;color:#fff;font:inherit;direction:ltr;text-align:left}
 .practice-task .task-result{font-size:13px;margin-top:7px;color:var(--gold)}
@@ -101,10 +101,12 @@ let current=0;
 let appState = {};
 let notebookLocks = {};
 let notebookIsAdmin = false;
+let notebookCanUse = false;
 const grid=document.getElementById('topicGrid');
 const statusBar=document.createElement('div');
 statusBar.className='statusbar';
 statusBar.id='notebookStatus';
+statusBar.textContent='در حال بارگذاری جزوه‌ها...';
 document.getElementById('home').insertBefore(statusBar,grid);
 const practiceTasks = {
  zu:[{prompt:'تکمیل کن: Ich versuche, Deutsch ___ .',answers:['zu lernen'],hint:'مصدر با zu به آخر جمله می‌رود.'},{prompt:'فعل جداشدنی را با zu بنویس: aufstehen → ?',answers:['aufzustehen'],hint:'zu میان پیشوند و ریشه می‌آید.'}],
@@ -129,7 +131,8 @@ function renderTopicGrid(){
 async function loadNotebookContext(){
  try{
   const me=await fetch('/api/auth/me',{credentials:'include',cache:'no-store'}).then(r=>r.json());
-  if(!me.authenticated||!me.user){statusBar.innerHTML='برای استفاده از جزوه، ابتدا از صفحه اصلی وارد حساب خود شوید. <a href="/" style="color:#e5d4ac">ورود به برنامه</a>';grid.innerHTML='';return false;}
+  if(!me.authenticated||!me.user){notebookCanUse=false;statusBar.innerHTML='برای بازکردن درس و ذخیره پیشرفت، ابتدا از صفحه اصلی وارد حساب خود شوید. <a href="/" style="color:#e5d4ac">ورود به برنامه</a>';renderTopicGrid();return false;}
+  notebookCanUse=true;
   notebookIsAdmin=me.user.role==='admin';
   const stateResult=await fetch('/api/state',{credentials:'include',cache:'no-store'}).then(r=>r.json());
   appState=stateResult.state&&typeof stateResult.state==='object'?stateResult.state:{};
@@ -158,15 +161,60 @@ function showHome(){document.getElementById('home').classList.remove('hidden');d
 function showLesson(){document.getElementById('home').classList.add('hidden');document.getElementById('practiceView').classList.add('hidden');document.getElementById('lessonView').classList.remove('hidden');window.scrollTo(0,0)}
 function openLesson(i){
  current=i;const l=lessons[i];
+ if(!notebookCanUse){alert('برای استفاده از جزوه، ابتدا از صفحه اصلی وارد حساب خود شوید.');location.href='/';return;}
  if(!isLessonUnlocked(l.id)){alert('این جزوه فعلاً توسط مدیر قفل شده است.');return;}
  document.getElementById('home').classList.add('hidden');document.getElementById('practiceView').classList.add('hidden');document.getElementById('lessonView').classList.remove('hidden');
  document.getElementById('lessonLevel').textContent=l.level;
  document.getElementById('lessonBody').innerHTML='<h1>'+l.title+'</h1><p class="muted">'+l.fa+'</p><div class="rule">'+l.intro+'</div>'+
  l.sections.map((s,n)=>'<section class="step"><strong>'+s[0]+'</strong><p>'+s[1]+'</p><div class="example">'+s[2]+'</div></section>').join('')+
  '<div class="rule"><strong>حالا نوبت تمرین است.</strong><p>برای این مبحث سه بخش تمرینی جداگانه با ۵۰ مثال در هر بخش آماده شده است.</p><div class="actions"><button class="primary" onclick="openExercises()">رفتن به تمرین‌ها · ۱۵۰ مثال</button></div></div>';
+ decorateGermanWords(document.getElementById('lessonBody'));
  document.getElementById('prevBtn').disabled=i===0;
  document.getElementById('nextBtn').textContent=i===lessons.length-1?'بازگشت به فهرست':'درس بعدی';window.scrollTo(0,0);
 }
+const GERMAN_GLOSSARY={
+ich:'من',du:'تو',er:'او (مذکر)',sie:'او (مؤنث) / آنها',es:'آن',wir:'ما',ihr:'شما (جمع)',Sie:'شما (رسمی)',
+der:'حرف تعریف مذکر',die:'حرف تعریف مؤنث / جمع',das:'حرف تعریف خنثی',den:'حرف تعریف مفعولی',dem:'حرف تعریف داتیو',des:'حرف تعریف اضافی',
+ein:'یک',eine:'یک (مؤنث)',einen:'یک (مذکر، مفعولی)',kein:'هیچ',keine:'هیچ',nicht:'نه / نیست',
+und:'و',oder:'یا',aber:'اما',als:'به‌عنوان / از',auch:'هم / نیز',dass:'که',wenn:'اگر / وقتی که',weder:'نه',noch:'و نه / هنوز',sowohl:'هم',entweder:'یا',um:'برای / دورِ',zu:'به / نشانۀ مصدر',mit:'با',in:'در / به داخل',nach:'به‌سوی / بعد از',für:'برای',von:'از',an:'به / کنار',auf:'روی',
+heute:'امروز',morgen:'فردا',gestern:'دیروز',bald:'به‌زودی',früh:'زود',später:'بعدتر',jetzt:'اکنون',hier:'اینجا',dort:'آنجا',mehr:'بیشتر',viel:'زیاد',gern:'با میل',
+sein:'بودن',bin:'هستم',bist:'هستی',ist:'است',sind:'هستند / هستیم',seid:'هستید',war:'بود',wäre:'می‌بود',sei:'است (نقل‌قول غیرمستقیم)',seien:'باشند',
+haben:'داشتن',habe:'دارم / داشته باشد',hat:'دارد',hast:'داری',hatte:'داشت',hätte:'می‌داشت',hätten:'می‌داشتند',werden:'شدن',werde:'بشوم / خواهد شد',wird:'می‌شود',würde:'می‌کرد / می‌شد',würden:'می‌کردند',können:'توانستن',kann:'می‌تواند',könnten:'ممکن است بتوانید',müssen:'باید',muss:'باید',dürfen:'اجازه داشتن',wollen:'خواستن',
+lernen:'یاد گرفتن',lerne:'یاد می‌گیرم',lernt:'یاد می‌گیرد',machen:'انجام دادن',gehen:'رفتن',kommen:'آمدن',kommt:'می‌آید',fahren:'رفتن با وسیله',finden:'پیدا کردن',arbeiten:'کار کردن',arbeitet:'کار می‌کند',helfen:'کمک کردن',hilft:'کمک می‌کند',lesen:'خواندن',schreiben:'نوشتن',sprechen:'صحبت کردن',trinken:'نوشیدن',essen:'خوردن',kaufen:'خریدن',wohnen:'زندگی کردن',sagen:'گفتن',sagt:'می‌گوید',erklären:'توضیح دادن',erklärt:'توضیح می‌دهد',berichten:'گزارش دادن',berichtet:'گزارش می‌دهد',glauben:'باور کردن',glaube:'باور دارم',wissen:'دانستن',weiß:'می‌داند',hoffen:'امیدوار بودن',hofft:'امید دارد',versuchen:'تلاش کردن',versuche:'تلاش می‌کنم',planen:'برنامه‌ریزی کردن',vergessen:'فراموش کردن',schließen:'بستن',aufstehen:'از خواب برخاستن',einkaufen:'خرید کردن',freuen:'خوشحال شدن',beschließen:'تصمیم گرفتن',bitten:'درخواست کردن',brauchen:'نیاز داشتن',suche:'جستجو می‌کند',geben:'دادن',gebe:'وجود داشتن / می‌دهد',wisse:'می‌داند (Konjunktiv I)',
+Deutsch:'زبان آلمانی',deutsch:'آلمانی',Englisch:'زبان انگلیسی',Arbeit:'کار',Zeit:'وقت',Geld:'پول',Kaffee:'قهوه',Tee:'چای',Tür:'دروازه / در',Auto:'موتر',Prüfung:'امتحان',Lehrer:'استاد',Patient:'بیمار',Ruhe:'آرامش / استراحت',Probleme:'مشکلات',Firma:'شرکت',Leute:'مردم / افراد',Antwort:'پاسخ',Wetter:'هوا',Zug:'قطار',Hotel:'هوتل',Erfahrung:'تجربه',Geduld:'حوصله / صبر',Hunger:'گرسنگی',Durst:'تشنگی',Zimmer:'اتاق',Bus:'بس',Montag:'دوشنبه',Abend:'شام / عصر',Woche:'هفته',Berlin:'برلین',Hamburg:'هامبورگ',Deutschland:'آلمان',Ali:'علی',Sara:'سارا',Mia:'میا',Tom:'تام',Lena:'لینا',
+müde:'خسته',krank:'مریض',leicht:'آسان',reich:'ثروتمند',gesund:'سالم',froh:'خوشحال',klug:'باهوش',freundlich:'مهربان',schnell:'سریع',genau:'دقیق',sauber:'پاک',günstig:'ارزان',groß:'بزرگ',hell:'روشن',pünktlich:'به‌موقع',rot:'سرخ',blau:'آبی',billiger:'ارزان‌تر',früher:'زودتر'
+};
+function glossForWord(word){
+ const clean=word.replace(/^[^a-zA-ZäöüÄÖÜß]+|[^a-zA-ZäöüÄÖÜß]+$/g,'');
+ if(!clean)return '';
+ const exact=GERMAN_GLOSSARY[clean]||GERMAN_GLOSSARY[clean.toLowerCase()];
+ if(exact)return exact;
+ const lower=clean.toLowerCase();
+ for(const suffix of ['en','e','er','es','em','st','t','te','ten','est']){
+  if(lower.length>suffix.length+2&&lower.endsWith(suffix)){
+   const stem=lower.slice(0,-suffix.length);
+   if(GERMAN_GLOSSARY[stem])return GERMAN_GLOSSARY[stem];
+  }
+ }
+ return 'معنی واژه در جمله';
+}
+function decorateGermanWords(root){
+ if(!root)return;
+ root.querySelectorAll('.de').forEach(el=>{
+  if(el.dataset.glossed==='1')return;
+  const raw=el.textContent;
+  if(!raw.trim())return;
+  el.innerHTML=raw.split(/(\s+)/).map(piece=>{
+   if(!piece.trim())return piece;
+   const clean=piece.replace(/^[^a-zA-ZäöüÄÖÜß]+|[^a-zA-ZäöüÄÖÜß]+$/g,'');
+   if(!clean)return piece;
+   const meaning=glossForWord(clean);
+   return '<span class="gloss-word" title="'+meaning.replace(/"/g,'&quot;')+'">'+piece+'<small class="gloss-fa">'+meaning+'</small></span>';
+  }).join('');
+  el.dataset.glossed='1';
+ });
+}
+
 function makeExerciseOptions(answer,distractors){
  const result=[...new Set([answer,...(distractors||[])])];
  const fallback=['ist','hat','wird','geht','macht','kommt','kann','war','hatte','lernt'];
@@ -305,6 +353,7 @@ function renderExerciseList(){
   const input=exerciseMode==='mc'?'':'<input class="exercise-input" id="answer-'+i+'" placeholder="'+(exerciseMode==='blank'?'واژه یا عبارت درست':'جمله کامل آلمانی')+'" '+(solved?'disabled':'')+'>';
   return '<article class="quiz" id="exercise-'+i+'"><div class="q-top"><span class="tag">'+(i+1)+' از ۵۰ · '+(exerciseMode==='mc'?'چهارگزینه‌ای':exerciseMode==='blank'?'خانه خالی':'نوشتاری')+'</span><span class="muted">'+(solved?'تکمیل شده':'باز')+'</span></div><div class="translation">'+q.fa+'</div><p class="de" style="direction:ltr;text-align:left">'+prompt+'</p>'+options+input+'<div class="actions"><button class="primary" onclick="checkExercise('+i+')">بررسی پاسخ</button><button onclick="speakGerman('+JSON.stringify(q.s.replace('___',' '))+')">🔊 تلفظ</button></div><div class="feedback" id="exercise-feedback-'+i+'">'+(solved?'✓ پاسخ درست قبلاً ثبت شده.':'')+'</div></article>';
  }).join('');
+ decorateGermanWords(list);
  list.querySelectorAll('button[data-i]').forEach(b=>b.onclick=()=>checkExercise(Number(b.dataset.i),b.dataset.option));
 }
 function normalizeExercise(v){return String(v||'').trim().toLowerCase().replace(/[.!?،,؛]/g,'').replace(/\s+/g,' ')}
