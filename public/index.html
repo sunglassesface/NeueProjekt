@@ -1462,15 +1462,17 @@
         <div class="grid-icon">📘</div>
         <h3>Adjektiv</h3>
         <p>درسنامه صفر تا صد با آرتیکل معین، نامعین و بدون آرتیکل</p>
+      </div>        <h3 class="de">Adjektiv II</h3>
+        <p>Eigenständiger Lernbereich · Theorie und Übungen</p>
       </div>
-
 
       <div class="grid-card unlocked" id="home-card-practice" data-hcombo="practice" onclick="handleHomeComboClick('practice')">
         <div class="grid-icon">✍️</div>
         <h3 class="de">Übungen</h3>
         <p>تمرین‌های چهارگزینه‌ای، خانه خالی و نوشتاری کامل</p>
+      </div>        <h3>جزوه گرامر جدید</h3>
+        <p>۷ مبحث تازه با آموزش مرحله‌ای و تمرین تعاملی</p>
       </div>
-
 
       <div class="grid-card unlocked" id="home-card-akk" data-admin-pair="akk" onpointerdown="handleAdminPairPointer(event,'akk')" onclick="handleAdminPairClick(event,'akk')">
         <div class="grid-icon">🎯</div>
@@ -2036,19 +2038,15 @@
 <div id="wordMeaningPopup" onclick="event.stopPropagation()"></div>
 <div id="toast" class="toast"></div>
 
-
-<div id="view-adj2-hub" class="view"><div class="welcome-card"><h2 class="de">Grammatik II — Lernheft</h2><p>Sieben Grammatikthemen · Theorie und Übungen</p></div><div class="grid-2" id="adj2-topic-grid"></div><div class="nav-actions"><button class="btn-sec de" onclick="openView('home')">Startseite</button></div></div>
-<div id="view-adj2-lesson" class="view"><div class="welcome-card"><h2 class="de">Grammatik II</h2><p id="adj2-lesson-subtitle"></p></div><div id="adj2-lesson-content"></div><div class="nav-actions"><button class="btn-sec" onclick="openView('adj2-hub')">بازگشت به فهرست</button><button class="btn-pri" onclick="openAdj2Exercises()">رفتن به تمرین‌ها · ۱۵۰ مثال</button></div></div>
-<div id="view-adj2-practice" class="view"><div class="welcome-card"><h2 class="de" id="adj2-practice-title">Grammatik II — Übungen</h2><p id="adj2-practice-subtitle"></p><div class="progress-track"><div id="adj2-practice-fill" class="progress-fill"></div></div><p id="adj2-practice-score"></p></div><div class="practice-tabs"><button id="adj2-tab-mc" onclick="switchAdj2Mode('mc')">چهارگزینه‌ای</button><button id="adj2-tab-blank" onclick="switchAdj2Mode('blank')">خانه‌خالی</button><button id="adj2-tab-write" onclick="switchAdj2Mode('write')">نوشتاری</button></div><div id="adj2-exercise-list"></div><div class="nav-actions"><button class="btn-sec" onclick="openView('adj2-lesson')">بازگشت به جزوه</button><button class="btn-pri" onclick="openView('adj2-hub')">فهرست موضوعات</button></div></div>
 <script>
 
-const adj2Lessons=[
-{id:'adj2_zu',title:'Infinitiv mit zu',fa:'مصدر همراه با zu',level:'A2 → B1',intro:'وقتی دو فعل در یک جمله می‌آیند، گاهی فعل دوم به شکل مصدر می‌آید و پیش از آن zu قرار می‌گیرد. مصدر یعنی شکل اصلی فعل؛ مانند lernen، machen و gehen.',sections:[
-['۱. اول مصدر را بشناس','مصدر همان شکل اصلی فعل است؛ در آلمانی بیشتر مصدرها به -en ختم می‌شوند.','<span class="de">lernen</span> = یاد گرفتن · <span class="de">machen</span> = انجام دادن · <span class="de">gehen</span> = رفتن'],
-['۲. zu کجا می‌آید؟','در ساختار معمول، zu درست پیش از مصدر می‌آید. فعل صرف‌شده در جایگاه دوم جمله می‌ماند و مصدرِ دارای zu به آخر جمله می‌رود.','<span class="de">Ich versuche, Deutsch zu lernen.</span><br>من تلاش می‌کنم آلمانی یاد بگیرم.'],
-['۳. جمله را تکه‌تکه بخوان','Ich = من؛ versuche = تلاش می‌کنم؛ Deutsch = آلمانی؛ zu lernen = یاد گرفتن. پس فعل دوم به آخر جمله رفته است.','<span class="de">Sie hofft, bald eine Arbeit zu finden.</span><br>او امید دارد به‌زودی کاری پیدا کند.'],
-quiz:[['کدام جمله درست است؟',['Ich versuche Deutsch lernen.','Ich versuche, Deutsch zu lernen.','Ich zu versuche Deutsch lernen.'],1,'بعد از versuche، مصدر با zu می‌آید و به آخر جمله می‌رود.'],['کدام جمله بدون zu است؟',['Ich muss gehen.','Ich hoffe zu gehen.','Ich versuche zu gehen.'],0,'بعد از فعل مُدال müssen مصدر بدون zu می‌آید.'],['شکل درست فعل aufstehen با zu چیست؟',['zu aufstehen','auf zu stehen','aufzustehen'],2,'در فعل جداشدنی، zu میان پیشوند و ریشه قرار می‌گیرد.']]},
-{id:'adj2_k1',title:'Konjunktiv I',fa:'نقل‌قول غیرمستقیم',level:'B1 → B2',intro:'Konjunktiv I بیشتر برای گزارش‌کردن حرف دیگران استفاده می‌شود؛ یعنی می‌گوییم کسی چه گفته است، بدون این‌که حرف او را به‌عنوان نظر یا تأیید خود بیان کنیم.',sections:[
+// ==================== STAGE ORDER & UNLOCK LOGIC ====================
+function adjectiveStageId(cat, kasus) { return cat + '-' + kasus; }
+
+const STAGES = [
+  { id: 'def-nom',   cat: 'def',   kasus: 'nom', title: 'آرتیکل معین - Nominativ (نومیناتیو)' },
+  { id: 'def-akk',   cat: 'def',   kasus: 'akk', title: 'آرتیکل معین - Akkusativ (اکوزاتیو)' },
+  { id: 'def-dat',   cat: 'def',   kasus: 'dat', title: 'آرتیکل معین - Dativ (داتیو)' },
   { id: 'def-gen',   cat: 'def',   kasus: 'gen', title: 'آرتیکل معین - Genitiv (گنتیو)' },
   { id: 'indef-nom', cat: 'indef', kasus: 'nom', title: 'آرتیکل نامعین - Nominativ (نومیناتیو)' },
   { id: 'indef-akk', cat: 'indef', kasus: 'akk', title: 'آرتیکل نامعین - Akkusativ (اکوزاتیو)' },
@@ -2222,6 +2220,10 @@ async function loadState() {
   } catch (e) {
     console.error('API session restore failed:', e);
     showToast('⚠️ اتصال سرور در دسترس نیست؛ ورود و ذخیره‌سازی آنلاین موقتاً انجام نمی‌شود.');
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') flushStateSave(true).catch(e => console.error('State flush failed:', e));
 });
 window.addEventListener('pagehide', () => {
@@ -2942,7 +2944,7 @@ function handleHomeComboClick(key) {
     homeRapidSet.clear();
   }, 650);
 
-  if (key === 'adj') { activeAdjectiveCopy = false; openView('theory-hub'); }
+  if (key === 'adj') { openView('theory-hub'); }
   else if (key === 'practice') openPracticeHub();
   else if (key === 'akk') { if (state.demoOverrides && state.demoOverrides['akk'] === false) { showToast('🔒 بخش Akkusativ قفل شده است.'); return; } openView('akk-hub'); }
 }
