@@ -381,7 +381,7 @@ export default async function handler(req, res) {
         INSERT INTO user_vocabulary_progress (user_id, vocabulary_id, status, correct_count, wrong_count, last_seen_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(user_id, vocabulary_id) DO UPDATE SET
-          status=excluded.status,
+          status=CASE WHEN user_vocabulary_progress.status='learned' OR excluded.status='learned' THEN 'learned' WHEN user_vocabulary_progress.status='learning' OR excluded.status='learning' THEN 'learning' ELSE 'new' END,
           correct_count=user_vocabulary_progress.correct_count + excluded.correct_count,
           wrong_count=user_vocabulary_progress.wrong_count + excluded.wrong_count,
           last_seen_at=excluded.last_seen_at, updated_at=excluded.updated_at
