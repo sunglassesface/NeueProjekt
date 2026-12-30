@@ -22,7 +22,7 @@ p{margin:7px 0}.muted{color:var(--muted);font-size:13px}.grid{display:grid;grid-
 @media(max-width:540px){.grid{grid-template-columns:1fr 1fr}.topic{min-height:145px;padding:11px}.wrap{padding-inline:11px}.hero,.lesson{padding:14px}}
 </style></head>
 <body>
-<header><div class="head"><div><div class="brand">Izin Deutsch · جزوه گرامر</div><div class="muted">آموزش قدم‌به‌قدم برای فارسی‌زبان‌ها</div></div><button onclick="showHome()">بازگشت به فهرست جزوه‌ها</button></div></header>
+<header><div class="head"><div><div class="brand">Izin Deutsch · جزوه گرامر</div><div class="muted">آموزش قدم‌به‌قدم برای فارسی‌زبان‌ها</div></div><button onclick="location.href='/'">صفحه اصلی برنامه</button></div></header>
 <main class="wrap">
 <section id="home">
 <div class="hero"><h1>دفترچه هفت مبحث مهم گرامر آلمانی</h1><p>هر مبحث جداگانه تنظیم شده است. درس‌ها را به ترتیب بخوان؛ عجله نکن. اول قاعده را بفهم، بعد مثال را بررسی کن و در پایان تمرین را حل کن.</p><span class="tag">شروع ساده · حرکت تدریجی به B1/B2</span></div>
@@ -167,6 +167,12 @@ function openLesson(i){
  document.getElementById('prevBtn').disabled=i===0;
  document.getElementById('nextBtn').textContent=i===lessons.length-1?'بازگشت به فهرست':'درس بعدی';window.scrollTo(0,0);
 }
+function makeExerciseOptions(answer,distractors){
+ const result=[...new Set([answer,...(distractors||[])])];
+ const fallback=['ist','hat','wird','geht','macht','kommt','kann','war','hatte','lernt'];
+ for(const item of fallback){if(result.length>=4)break;if(!result.includes(item))result.push(item);}
+ return result.slice(0,4).sort((a,b)=>a.localeCompare(b,'de'));
+}
 function exerciseRows(id){
  const names=['Ali','Sara','Mia','Tom','Lena'];
  const places=['in Berlin','in Hamburg','in der Schule','zu Hause','in der Stadt'];
@@ -267,7 +273,7 @@ function exerciseRows(id){
   sentence=time+' übt '+name+' diesen Satz: '+sentence;
   if(id==='zu') sentence=sentence.replace('Ich versuche','Ich versuche').replace('Deutsch zu lernen','Deutsch zu lernen');
   const ans=r[1], full=sentence.replace('___',ans);
-  out.push({id:id+'-'+round+'-'+j,s:sentence,ans,full,fa:r[2],exp:r[3],opts:[ans,...r[4]].sort((a,b)=>a.localeCompare(b,'de'))});
+  out.push({id:id+'-'+round+'-'+j,s:sentence,ans,full,fa:r[2],exp:r[3],opts:makeExerciseOptions(ans,r[4])});
  }
  return out;
 }
