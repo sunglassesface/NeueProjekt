@@ -2697,8 +2697,10 @@ async function saveUserProfile() {
         closeModal('welcomeUserModal');
         updateAdminUI();
         renderUserBadge();
-        await openAdminUsersModal();
-        showToast('🛡️ ورود مدیر با شناسه و سریال انجام شد.');
+        navStack = ['home'];
+        openView('home');
+        startAdminRequestBadgePolling();
+        showToast('🛡️ ورود مدیر موفق بود؛ صفحه اصلی باز شد. پنل مدیریت از منوی مدیر قابل دسترسی است.');
         return;
       }
     if (!pendingVerificationId) {
