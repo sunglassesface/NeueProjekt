@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual, scryptSync } from 'node:crypto';
+import { createHmac, createHash, randomBytes, timingSafeEqual, scryptSync } from 'node:crypto';
 
 const COOKIE = 'izin_session';
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -208,6 +208,82 @@ async function getDemoConfig(d1) {
   try { return safeDemoConfig(raw ? JSON.parse(raw) : null); } catch { return safeDemoConfig(null); }
 }
 
+
+function normalizeGermanKey(value) {
+  return String(value || '').normalize('NFC').trim().toLocaleLowerCase('de-DE').replace(/\\s+/g, ' ');
+}
+function vocabularyIdFor(lemma) {
+  return 'gv_' + createHash('sha256').update(normalizeGermanKey(lemma)).digest('hex').slice(0, 24);
+}
+function parseJsonObject(value) {
+  if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+  if (typeof value === 'string') { try { const parsed = JSON.parse(value); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}; } catch {} }
+  return {};
+}
+async function upsertVocabularyEntry(d1, entry, source = null) {
+  const lemma = String(entry?.lemma || '').trim();
+  if (!lemma || lemma.length > 120) throw fail('شکل اصلی واژه معتبر نیست.');
+  const normalized = normalizeGermanKey(lemma);
+  const id = vocabularyIdFor(lemma);
+  const now = new Date().toISOString();
+  const pos = String(entry.partOfSpeech || entry.part_of_speech || 'other').slice(0, 32);
+  await d1.prepare(`
+    INSERT INTO german_vocabulary
+      (id, lemma, normalized_lemma, translation_fa, part_of_speech, gender, article, plural, conjugations_json, adjective_declensions_json, metadata_json, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(normalized_lemma) DO UPDATE SET
+      translation_fa = CASE WHEN excluded.translation_fa <> '' THEN excluded.translation_fa ELSE german_vocabulary.translation_fa END,
+      part_of_speech = CASE WHEN excluded.part_of_speech <> 'other' THEN excluded.part_of_speech ELSE german_vocabulary.part_of_speech END,
+      gender = COALESCE(excluded.gender, german_vocabulary.gender),
+      article = COALESCE(excluded.article, german_vocabulary.article),
+      plural = COALESCE(excluded.plural, german_vocabulary.plural),
+      conjugations_json = CASE WHEN excluded.conjugations_json <> '{}' THEN excluded.conjugations_json ELSE german_vocabulary.conjugations_json END,
+      adjective_declensions_json = CASE WHEN excluded.adjective_declensions_json <> '{}' THEN excluded.adjective_declensions_json ELSE german_vocabulary.adjective_declensions_json END,
+      metadata_json = excluded.metadata_json,
+      updated_at = excluded.updated_at
+  `).bind(
+    id, lemma, normalized, String(entry.translationFa || entry.fa || '').slice(0, 500), pos,
+    entry.gender || null, entry.article || null, entry.plural || null,
+    JSON.stringify(parseJsonObject(entry.conjugations || entry.verbData)),
+    JSON.stringify(parseJsonObject(entry.adjectiveDeclensions || entry.adjData)),
+    JSON.stringify(parseJsonObject(entry.metadata)), now, now
+  ).run();
+  const row = await d1.prepare('SELECT * FROM german_vocabulary WHERE normalized_lemma = ?').bind(normalized).first();
+  const canonicalId = row.id;
+  const forms = Array.isArray(entry.forms) ? entry.forms : [];
+  for (const item of forms) {
+    const form = typeof item === 'string' ? item : item?.form;
+    if (!form || String(form).length > 120) continue;
+    const f = typeof item === 'string' ? {} : item;
+    await d1.prepare(`
+      INSERT INTO german_vocabulary_forms (normalized_form, form, vocabulary_id, form_kind, tense, grammatical_person, grammar_case, article_type)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(normalized_form) DO UPDATE SET
+        vocabulary_id = excluded.vocabulary_id, form = excluded.form,
+        form_kind = excluded.form_kind, tense = excluded.tense,
+        grammatical_person = excluded.grammatical_person,
+        grammar_case = excluded.grammar_case, article_type = excluded.article_type
+    `).bind(normalizeGermanKey(form), String(form), canonicalId, f.kind || 'inflection', f.tense || null, f.person || null, f.grammarCase || null, f.articleType || null).run();
+  }
+  if (source && source.title && source.key) {
+    const sourceId = 'gvs_' + createHash('sha256').update(String(source.key)).digest('hex').slice(0, 20);
+    await d1.prepare(`
+      INSERT INTO german_vocabulary_sources (id, source_key, title, source_type, metadata_json)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(source_key) DO UPDATE SET title=excluded.title, metadata_json=excluded.metadata_json
+    `).bind(sourceId, String(source.key), String(source.title).slice(0, 180), String(source.type || 'lesson'), JSON.stringify(parseJsonObject(source.metadata))).run();
+    const actualSource = await d1.prepare('SELECT id FROM german_vocabulary_sources WHERE source_key = ?').bind(String(source.key)).first();
+    if (entry.example) {
+      const exampleId = 'gve_' + createHash('sha256').update(canonicalId + '|' + actualSource.id + '|' + String(entry.example)).digest('hex').slice(0, 24);
+      await d1.prepare(`
+        INSERT OR IGNORE INTO german_vocabulary_examples (id, vocabulary_id, source_id, german_text, translation_fa, section_ref, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).bind(exampleId, canonicalId, actualSource.id, String(entry.example).slice(0, 2000), String(entry.exampleTranslation || '').slice(0, 2000), String(source.section || '').slice(0, 180), now).run();
+    }
+  }
+  return row;
+}
+
 export default async function handler(req, res) {
   try {
     // Cloudflare Worker routes API requests by URL path; query parameters never select the handler.
@@ -222,6 +298,87 @@ export default async function handler(req, res) {
       // Fail readiness if the dedicated access-code migration has not been applied.
       await req.env.DB.prepare('SELECT id FROM access_code_requests LIMIT 1').first();
       return json(res, 200, { ok: true, storage: 'd1', accessCodes: 'ready' });
+    }
+
+
+    if (path === '/vocabulary/lookup' && req.method === 'GET') {
+      await requireSession(req, req.env.DB);
+      const form = normalizeGermanKey(req.query?.form || req.query?.lemma || '');
+      if (!form) throw fail('واژه برای جستجو ارسال نشده است.');
+      const row = await req.env.DB.prepare(`
+        SELECT v.* FROM german_vocabulary v
+        LEFT JOIN german_vocabulary_forms f ON f.vocabulary_id = v.id
+        WHERE v.normalized_lemma = ? OR f.normalized_form = ?
+        LIMIT 1
+      `).bind(form, form).first();
+      if (!row) return json(res, 200, { found:false });
+      const [forms, examples] = await Promise.all([
+        req.env.DB.prepare('SELECT form, form_kind, tense, grammatical_person, grammar_case, article_type FROM german_vocabulary_forms WHERE vocabulary_id = ? ORDER BY form').bind(row.id).all(),
+        req.env.DB.prepare(`
+          SELECT e.german_text, e.translation_fa, e.section_ref, s.title AS source_title, s.source_key
+          FROM german_vocabulary_examples e LEFT JOIN german_vocabulary_sources s ON s.id=e.source_id
+          WHERE e.vocabulary_id = ? ORDER BY e.created_at DESC LIMIT 40
+        `).bind(row.id).all()
+      ]);
+      return json(res, 200, { found:true, entry:{ ...row, conjugations:parseJsonObject(row.conjugations_json), adjectiveDeclensions:parseJsonObject(row.adjective_declensions_json), metadata:parseJsonObject(row.metadata_json), forms:forms.results || [], examples:examples.results || [] } });
+    }
+
+    if (path === '/vocabulary/resolve' && req.method === 'POST') {
+      await requireSession(req, req.env.DB);
+      const row = await upsertVocabularyEntry(req.env.DB, req.body?.entry || {}, req.body?.source || null);
+      const form = String(req.body?.form || row.lemma).trim();
+      if (form && normalizeGermanKey(form) !== row.normalized_lemma) {
+        await req.env.DB.prepare(`
+          INSERT INTO german_vocabulary_forms (normalized_form, form, vocabulary_id, form_kind)
+          VALUES (?, ?, ?, 'observed')
+          ON CONFLICT(normalized_form) DO UPDATE SET vocabulary_id=excluded.vocabulary_id, form=excluded.form
+        `).bind(normalizeGermanKey(form), form, row.id).run();
+      }
+      return json(res, 200, { ok:true, entry:{ id:row.id, lemma:row.lemma, translationFa:row.translation_fa, partOfSpeech:row.part_of_speech, gender:row.gender, article:row.article, plural:row.plural, conjugations:parseJsonObject(row.conjugations_json), adjectiveDeclensions:parseJsonObject(row.adjective_declensions_json) } });
+    }
+
+    if (path === '/vocabulary/catalog' && req.method === 'POST') {
+      await requireSession(req.env?.DB ? req : req, req.env.DB);
+      const entries = Array.isArray(req.body?.entries) ? req.body.entries : [];
+      if (entries.length > 1500) throw fail('تعداد واژه‌های ارسالی بیش از حد مجاز است.');
+      let inserted = 0;
+      for (const entry of entries) { await upsertVocabularyEntry(req.env.DB, entry); inserted++; }
+      return json(res, 200, { ok:true, processed:inserted });
+    }
+
+    if (path === '/vocabulary/progress' && req.method === 'POST') {
+      const claims = await requireSession(req, req.env.DB);
+      const userId = Number(claims.uid);
+      if (!Number.isSafeInteger(userId) || userId <= 0) throw fail('پیشرفت واژگان فقط برای حساب زبان‌آموز ثبت می‌شود.', 403);
+      const id = String(req.body?.vocabularyId || '');
+      const status = ['new','learning','learned'].includes(req.body?.status) ? req.body.status : 'learning';
+      const correct = Math.max(0, Math.min(1, Number(req.body?.correct) || 0));
+      const wrong = Math.max(0, Math.min(1, Number(req.body?.wrong) || 0));
+      const now = new Date().toISOString();
+      const exists = await req.env.DB.prepare('SELECT id FROM german_vocabulary WHERE id = ?').bind(id).first();
+      if (!exists) throw fail('واژه در کتابخانه مرکزی پیدا نشد.', 404);
+      await req.env.DB.prepare(`
+        INSERT INTO user_vocabulary_progress (user_id, vocabulary_id, status, correct_count, wrong_count, last_seen_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id, vocabulary_id) DO UPDATE SET
+          status=excluded.status,
+          correct_count=user_vocabulary_progress.correct_count + excluded.correct_count,
+          wrong_count=user_vocabulary_progress.wrong_count + excluded.wrong_count,
+          last_seen_at=excluded.last_seen_at, updated_at=excluded.updated_at
+      `).bind(userId, id, status, correct, wrong, now, now).run();
+      return json(res, 200, { ok:true });
+    }
+
+    if (path === '/vocabulary/progress' && req.method === 'GET') {
+      const claims = await requireSession(req, req.env.DB);
+      const userId = Number(claims.uid);
+      const result = await req.env.DB.prepare(`
+        SELECT p.vocabulary_id, p.status, p.correct_count, p.wrong_count, p.last_seen_at,
+               v.lemma, v.translation_fa, v.part_of_speech
+        FROM user_vocabulary_progress p JOIN german_vocabulary v ON v.id=p.vocabulary_id
+        WHERE p.user_id = ? ORDER BY p.updated_at DESC LIMIT 1000
+      `).bind(userId).all();
+      return json(res, 200, { entries:result.results || [] });
     }
 
     if (path === '/auth/access-code-requests' && req.method === 'POST') {
