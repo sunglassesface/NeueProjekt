@@ -5878,9 +5878,8 @@ window.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('loginFields').style.display = userEntryMode === 'login' ? 'block' : 'none';
     syncPendingVerificationUI();
   }
-  // Require a fresh sign-in whenever the site is opened or reloaded.
-  // This clears any previous browser session before checking the current user.
-  try { await apiRequest('/auth/logout', { method:'POST' }); } catch (e) { console.warn('Could not clear previous session:', e); }
+  // Restore the existing authenticated session on reload. Do not log out here:
+  // users must remain signed in when returning from the grammar notebook.
   await loadState();
   setTheme(state.theme || 'obsidian');
   setupTheoryHiddenCombo();
