@@ -257,14 +257,14 @@ async function upsertVocabularyEntry(d1, entry, source = null) {
     if (!form || String(form).length > 120) continue;
     const f = typeof item === 'string' ? {} : item;
     formStatements.push(d1.prepare(`
-      INSERT INTO german_vocabulary_forms (normalized_form, form, vocabulary_id, form_kind, tense, grammatical_person, grammar_case, article_type)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO german_vocabulary_forms (normalized_form, form, translation_fa, vocabulary_id, form_kind, tense, grammatical_person, grammar_case, article_type)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(normalized_form) DO UPDATE SET
-        vocabulary_id = excluded.vocabulary_id, form = excluded.form,
+        translation_fa = excluded.translation_fa, vocabulary_id = excluded.vocabulary_id, form = excluded.form,
         form_kind = excluded.form_kind, tense = excluded.tense,
         grammatical_person = excluded.grammatical_person,
         grammar_case = excluded.grammar_case, article_type = excluded.article_type
-    `).bind(normalizeGermanKey(form), String(form), canonicalId, f.kind || 'inflection', f.tense || null, f.person || null, f.grammarCase || null, f.articleType || null));
+    `).bind(normalizeGermanKey(form), String(form), String(f.translationFa || ''), canonicalId, f.kind || 'inflection', f.tense || null, f.person || null, f.grammarCase || null, f.articleType || null));
   }
   if (formStatements.length) await d1.batch(formStatements);
   if (source && source.title && source.key) {
@@ -331,8 +331,8 @@ export default async function handler(req, res) {
       const form = String(req.body?.form || row.lemma).trim();
       if (form && normalizeGermanKey(form) !== row.normalized_lemma) {
         await req.env.DB.prepare(`
-          INSERT INTO german_vocabulary_forms (normalized_form, form, vocabulary_id, form_kind)
-          VALUES (?, ?, ?, 'observed')
+          INSERT INTO german_vocabulary_forms (normalized_form, form, translation_fa, vocabulary_id, form_kind)
+          VALUES (?, ?, '', ?, 'observed')
           ON CONFLICT(normalized_form) DO UPDATE SET vocabulary_id=excluded.vocabulary_id, form=excluded.form
         `).bind(normalizeGermanKey(form), form, row.id).run();
       }
