@@ -3524,7 +3524,7 @@ function buildGermanVocabularyCatalog() {
 
   const pronounBase={mich:'ich',dich:'du',ihn:'er',uns:'wir',euch:'ihr'};
   const pronounMeaning={mich:'مرا',dich:'تو را',ihn:'او را (مذکر)',uns:'ما را',euch:'شما را'};
-  const articleBase={den:'der',dem:'der',des:'der'};
+  const articleBase={die:'der',das:'der',den:'der',dem:'der',des:'der',eine:'ein',einen:'ein',einem:'ein',einer:'ein',eines:'ein',keine:'kein',keinen:'kein',meine:'mein',meinen:'mein'};
   const pronouns=new Set(['ich','du','er','sie','es','wir','ihr','mich','dich','ihn','uns','euch']);
   const articles=new Set(['der','die','das','den','dem','des','ein','eine','einen','einem','einer','eines','kein','keine','keinen','mein','meine','meinen']);
   const prepositions=new Set(['für','ohne','gegen','durch','um','mit','bei','nach','seit','von','zu','in','auf','neben','über','vor','hinter','unter','zwischen']);
@@ -3534,7 +3534,7 @@ function buildGermanVocabularyCatalog() {
     const base=pronounBase[lower]||articleBase[lower]||word;
     const baseMeaning=GENERAL_WORDS[base]||translationFa;
     const partOfSpeech=pronouns.has(lower)?'pronoun':articles.has(lower)?'article':prepositions.has(lower)?'preposition':conjunctions.has(lower)?'conjunction':['heute','morgen','gestern','hier','dort','sehr','nicht','immer','oft','manchmal','schon','noch','wieder','zusammen','gern'].includes(lower)?'adverb':'other';
-    add({lemma:base,translationFa:baseMeaning,partOfSpeech,forms:[{form:word,translationFa:pronounMeaning[lower]||translationFa}],metadata:{catalog:'GENERAL_WORDS',caseForms:pronouns.has(lower)||articles.has(lower)}});
+    add({lemma:base,translationFa:baseMeaning,partOfSpeech,forms:[{form:word,translationFa}],metadata:{catalog:'GENERAL_WORDS',caseForms:pronouns.has(lower)||articles.has(lower)}});
   }
   return [...entries.values()];
 }
