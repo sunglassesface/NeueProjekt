@@ -210,7 +210,7 @@ async function getDemoConfig(d1) {
 
 
 function normalizeGermanKey(value) {
-  return String(value || '').normalize('NFC').trim().toLocaleLowerCase('de-DE').replace(/\\s+/g, ' ');
+  return String(value || '').normalize('NFC').trim().toLocaleLowerCase('de-DE').replace(/\s+/g, ' ');
 }
 function vocabularyIdFor(lemma) {
   return 'gv_' + createHash('sha256').update(normalizeGermanKey(lemma)).digest('hex').slice(0, 24);
