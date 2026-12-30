@@ -3114,7 +3114,7 @@ function recordVisit(cat, type) {
 function renderDashboard() {
   document.getElementById('dashNewWordsCount').textContent = (state.newWords || []).length;
   document.getElementById('dashLearnedWordsCount').textContent = (state.learnedWords || []).length;
-  const grammarCompletedExercises = Object.values(state.grammarNotebookProgress || {}).reduce((sum, item) => sum + Object.values(item?.answers || {}).filter(Boolean).length, 0);
+  const grammarCompletedExercises = Object.values(state.grammarNotebookProgress || {}).reduce((sum, item) => sum + Object.values(item?.exerciseAnswers || {}).filter(Boolean).length, 0);
   document.getElementById('dashDoneCount').textContent = (Number(state.totalDone) || 0) + grammarCompletedExercises;
   document.getElementById('dashErrCount').textContent = state.totalErrors;
   if (typeof updateMistakesBadge === 'function') updateMistakesBadge();
