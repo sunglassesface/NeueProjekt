@@ -3479,7 +3479,7 @@ function buildGermanVocabularyCatalog() {
       for (let i=0;i<rows.length;i++) {
         const phrase = String(rows[i]);
         forms.push(phrase);
-        const parts = phrase.split(/\\s+/);
+        const parts = phrase.split(/\s+/);
         if (parts.length) forms.push(parts[parts.length-1]);
       }
     }
