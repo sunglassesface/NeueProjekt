@@ -3569,25 +3569,39 @@ async function ensureGermanVocabularyCatalog() {
 
 async function resolveCentralVocabulary(info, rawForm, sourceContext) {
   if (!apiAuthenticated || !state.user || Number(state.user.id) <= 0) return info;
+  const raw=String(rawForm||info.displayFront||'').trim();
+  const pronounBase={mich:'ich',dich:'du',ihn:'er',uns:'wir',euch:'ihr'};
+  const articleBase={die:'der',das:'der',den:'der',dem:'der',des:'der',eine:'ein',einen:'ein',einem:'ein',einer:'ein',eines:'ein',keine:'kein',keinen:'kein',meine:'mein',meinen:'mein'};
+  let lemma=info.displayFront, translationFa=info.fa, article=null, gender=null, plural=null;
+  if(info.type==='noun' && info.nounData) {
+    const n=info.nounData, surface=raw.replace(/^[^a-zA-ZäöüÄÖÜß]+|[^a-zA-ZäöüÄÖÜß]+$/g,'').toLocaleLowerCase('de-DE');
+    const choices=[n.mask,n.fem,n.neut].filter(x=>x&&x!=='—');
+    const chosen=choices.find(x=>x.replace(/^(der|die|das)\s+/i,'').toLocaleLowerCase('de-DE')===surface)||choices[0]||info.displayFront;
+    article=(chosen.match(/^(der|die|das)/i)||[])[0]||null;
+    lemma=chosen.replace(/^(der|die|das)\s+/i,'');
+    gender=article==='der'?'masculine':article==='die'?'feminine':article==='das'?'neuter':null;
+    plural=n.pl||null;
+  } else {
+    const low=raw.toLocaleLowerCase('de-DE');
+    lemma=pronounBase[low]||articleBase[low]||info.displayFront;
+    translationFa=GENERAL_WORDS[lemma]||info.fa;
+  }
   const entry={
-    lemma:info.displayFront,
-    translationFa:info.fa,
-    partOfSpeech:info.type==='verb'?'verb':info.type==='noun'?'noun':info.type==='adj'?'adjective':(info.partOfSpeech||'other'),
-    gender:info.nounData?.gender || null,
-    article:info.nounData?.article || null,
-    plural:info.nounData?.pl || null,
-    conjugations:info.verbData || {},
-    adjectiveDeclensions:info.adjData || {},
-    forms:[rawForm,info.displayFront],
+    lemma,translationFa,
+    partOfSpeech:info.type==='verb'?'verb':info.type==='noun'?'noun':info.type==='adj'?'adjective':pronounBase[raw.toLocaleLowerCase('de-DE')]?'pronoun':articleBase[raw.toLocaleLowerCase('de-DE')]?'article':(info.partOfSpeech||'other'),
+    gender,article,plural,
+    conjugations:info.verbData||{},
+    adjectiveDeclensions:info.centralEntry?.adjectiveDeclensions||{},
+    forms:[raw,lemma,info.displayFront],
     metadata:{legacyKey:info.key,source:'existing-project-dictionary'},
-    example:sourceContext?.example || '',
-    exampleTranslation:sourceContext?.translation || ''
+    example:sourceContext?.example||'',
+    exampleTranslation:sourceContext?.translation||''
   };
   const source=sourceContext?.title?{key:sourceContext.key||'existing-app:'+sourceContext.title,title:sourceContext.title,type:'lesson',section:sourceContext.section||''}:null;
-  const result=await apiRequest('/vocabulary/resolve',{method:'POST',body:{entry,form:rawForm,source}});
+  const result=await apiRequest('/vocabulary/resolve',{method:'POST',body:{entry,form:raw,source}});
   const central=result.entry;
-  const nounData=info.type==='noun'?{...(info.nounData||{}),article:central.article||info.nounData?.article,pl:central.plural||info.nounData?.pl}:info.nounData;
-  return {...info,vocabularyId:central.id,displayFront:central.lemma,fa:central.translationFa||info.fa,verbData:Object.keys(central.conjugations||{}).length?central.conjugations:info.verbData,nounData,centralEntry:central};
+  const nounData=info.type==='noun'?{...(info.nounData||{}),article:central.article||article,pl:central.plural||plural}:info.nounData;
+  return {...info,vocabularyId:central.id,displayFront:central.lemma,fa:central.translationFa||translationFa,verbData:Object.keys(central.conjugations||{}).length?central.conjugations:info.verbData,nounData,centralEntry:central};
 }
 
 async function recordVocabularyPracticeFromText(textValue, isCorrect) {
