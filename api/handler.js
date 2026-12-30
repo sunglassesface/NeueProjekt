@@ -366,6 +366,52 @@ export default async function handler(req, res) {
       return json(res, 200, { ok:true, processed, unchanged:false });
     }
 
+
+    if (path === '/vocabulary/examples/bulk' && req.method === 'POST') {
+      await requireSession(req, req.env.DB);
+      const catalogHash = String(req.body?.catalogHash || '').slice(0, 100);
+      if (!catalogHash) throw fail('نسخهٔ مثال‌های واژگان مشخص نیست.');
+      const currentHash = await readSetting(req.env.DB, 'german_vocabulary_examples_hash');
+      if (currentHash === catalogHash) return json(res, 200, { ok:true, processed:0, unchanged:true });
+      const items = Array.isArray(req.body?.items) ? req.body.items : [];
+      if (items.length > 2500) throw fail('تعداد مثال‌های ارسالی بیش از حد مجاز است.');
+      const sourceCache = new Map(), statements = [];
+      let matched = 0;
+      for (const item of items) {
+        const form = normalizeGermanKey(item?.form || '');
+        const germanText = String(item?.germanText || '').trim().slice(0, 2000);
+        if (!form || !germanText) continue;
+        const word = await req.env.DB.prepare(`
+          SELECT v.id FROM german_vocabulary v
+          LEFT JOIN german_vocabulary_forms f ON f.vocabulary_id=v.id
+          WHERE v.normalized_lemma=? OR f.normalized_form=? LIMIT 1
+        `).bind(form, form).first();
+        if (!word) continue;
+        const sourceKey=String(item.sourceKey||'existing-project').slice(0,180);
+        let sourceId=sourceCache.get(sourceKey);
+        if (!sourceId) {
+          sourceId='gvs_'+createHash('sha256').update(sourceKey).digest('hex').slice(0,20);
+          sourceCache.set(sourceKey,sourceId);
+          statements.push(req.env.DB.prepare(`
+            INSERT INTO german_vocabulary_sources (id,source_key,title,source_type,metadata_json)
+            VALUES (?,?,?,?, '{}')
+            ON CONFLICT(source_key) DO UPDATE SET title=excluded.title
+          `).bind(sourceId,sourceKey,String(item.sourceTitle||sourceKey).slice(0,180),'lesson'));
+        }
+        const section=String(item.section||'').slice(0,180);
+        const exampleId='gve_'+createHash('sha256').update(word.id+'|'+sourceId+'|'+germanText+'|'+section).digest('hex').slice(0,24);
+        statements.push(req.env.DB.prepare('INSERT OR IGNORE INTO german_vocabulary_source_links (vocabulary_id,source_id,section_ref) VALUES (?,?,?)').bind(word.id,sourceId,section));
+        statements.push(req.env.DB.prepare(`
+          INSERT OR IGNORE INTO german_vocabulary_examples (id,vocabulary_id,source_id,german_text,translation_fa,section_ref,created_at)
+          VALUES (?,?,?,?,?,?,?)
+        `).bind(exampleId,word.id,sourceId,germanText,String(item.translationFa||'').slice(0,2000),section,new Date().toISOString()));
+        matched++;
+      }
+      for(let i=0;i<statements.length;i+=100) await req.env.DB.batch(statements.slice(i,i+100));
+      await writeSetting(req.env.DB,'german_vocabulary_examples_hash',catalogHash);
+      return json(res,200,{ok:true,processed:matched,unchanged:false});
+    }
+
     if (path === '/vocabulary/progress' && req.method === 'POST') {
       const claims = await requireSession(req, req.env.DB);
       const userId = Number(claims.uid);
