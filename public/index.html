@@ -5068,7 +5068,7 @@ function openCaseSelection(cat, mode, push = true) {
   state.lastContext.mode = mode;
   saveState();
 
-  document.getElementById('caseMenuTitle').textContent = `${CAT_NAMES[cat]} (${mode === 'theory' ? 'بخش جزوه' : 'بخش تمرین‌ها'})`;
+  document.getElementById('caseMenuTitle').textContent = `${activeAdjectiveCopy ? 'Adjektiv II' : 'Adjektiv'} · ${CAT_NAMES[cat]} (${mode === 'theory' ? 'بخش جزوه' : 'بخش تمرین‌ها'})`;
 
   const container = document.getElementById('caseGridContainer');
   container.innerHTML = ['nom', 'akk', 'dat', 'gen'].map(kasus => {
@@ -5124,7 +5124,7 @@ function openPractice(cat, kasus) {
   if (!state.lastContext.tab) state.lastContext.tab = 'mc';
   saveState();
 
-  const stageId = `${cat}-${kasus}`;
+  const stageId = adjectiveStageId(cat, kasus);
   updatePracticeProgressUI(stageId);
   switchPracticeLevel(state.lastContext.level, false);
   switchPracticeTab(state.lastContext.tab, false);
@@ -5700,7 +5700,7 @@ function insertChar(inputId, ch) {
 function goToNextUnlockedStage() {
   const { cat, kasus } = state.lastContext;
   const idx = getStageIndex(cat, kasus);
-  const sc = getStageScore(`${cat}-${kasus}`);
+  const sc = getStageScore(adjectiveStageId(cat, kasus));
   if (!state.demoMode && sc < 90) {
     showToast(`🔒 امتیاز فعلی شما ${sc} است. برای باز شدن مرحله بعد حداقل ۹۰ امتیاز نیاز دارید.`);
     return;
