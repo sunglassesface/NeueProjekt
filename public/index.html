@@ -2652,12 +2652,17 @@ function checkUserProfile() {
     return;
   }
   updateAdminUI();
-  if (!state.role || !state.user || !state.user.firstName) {
+  // A valid server-side session is authoritative. Never reopen the welcome
+  // dialog merely because a restored profile is missing an optional display field.
+  if (!apiAuthenticated && (!state.role || !state.user || !state.user.firstName)) {
     backToRoleSelect();
     document.getElementById('welcomeUserModal').classList.add('open');
-  } else {
+  } else if (apiAuthenticated && state.user) {
     renderUserBadge();
     syncCurrentUserToRegistry();
+  } else {
+    backToRoleSelect();
+    document.getElementById('welcomeUserModal').classList.add('open');
   }
 }
 
