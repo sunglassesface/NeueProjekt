@@ -504,7 +504,11 @@ export default async function handler(req, res) {
     if (path === '/admin/users' && req.method === 'GET') {
       await requireSession(req, req.env.DB, true);
       const rows = await db(req.env.DB, 'app_users?select=id,serial,first_name,last_name,locked,data,updated_at&order=id.asc');
-      return json(res, 200, { users: rows.map(user => ({ ...userDto(user), locked: !!user.locked, score: user.data?.totalDone || 0, totalDone: user.data?.totalDone || 0, totalErrors: user.data?.totalErrors || 0, data: user.data || {}, updatedAt: user.updated_at })) });
+      return json(res, 200, { users: rows.map(user => {
+        const grammarDone = Object.values(user.data?.grammarNotebookProgress || {}).reduce((sum, item) => sum + Object.values(item?.answers || {}).filter(Boolean).length, 0);
+        const totalDone = (Number(user.data?.totalDone) || 0) + grammarDone;
+        return { ...userDto(user), locked: !!user.locked, score: totalDone, totalDone, totalErrors: user.data?.totalErrors || 0, data: user.data || {}, updatedAt: user.updated_at };
+      }) });
     }
 
     if (path.startsWith('/admin/users/') && req.method === 'PATCH') {
