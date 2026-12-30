@@ -251,11 +251,12 @@ async function upsertVocabularyEntry(d1, entry, source = null) {
   const row = await d1.prepare('SELECT * FROM german_vocabulary WHERE normalized_lemma = ?').bind(normalized).first();
   const canonicalId = row.id;
   const forms = Array.isArray(entry.forms) ? entry.forms : [];
+  const formStatements = [];
   for (const item of forms) {
     const form = typeof item === 'string' ? item : item?.form;
     if (!form || String(form).length > 120) continue;
     const f = typeof item === 'string' ? {} : item;
-    await d1.prepare(`
+    formStatements.push(d1.prepare(`
       INSERT INTO german_vocabulary_forms (normalized_form, form, vocabulary_id, form_kind, tense, grammatical_person, grammar_case, article_type)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(normalized_form) DO UPDATE SET
@@ -263,8 +264,9 @@ async function upsertVocabularyEntry(d1, entry, source = null) {
         form_kind = excluded.form_kind, tense = excluded.tense,
         grammatical_person = excluded.grammatical_person,
         grammar_case = excluded.grammar_case, article_type = excluded.article_type
-    `).bind(normalizeGermanKey(form), String(form), canonicalId, f.kind || 'inflection', f.tense || null, f.person || null, f.grammarCase || null, f.articleType || null).run();
+    `).bind(normalizeGermanKey(form), String(form), canonicalId, f.kind || 'inflection', f.tense || null, f.person || null, f.grammarCase || null, f.articleType || null));
   }
+  if (formStatements.length) await d1.batch(formStatements);
   if (source && source.title && source.key) {
     const sourceId = 'gvs_' + createHash('sha256').update(String(source.key)).digest('hex').slice(0, 20);
     await d1.prepare(`
