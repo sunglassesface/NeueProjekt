@@ -129,19 +129,35 @@ function renderTopicGrid(){
  });
 }
 async function loadNotebookContext(){
+ // Render the lesson list immediately; load account data in the background.
+ renderTopicGrid();
+ statusBar.textContent='در حال آماده‌سازی پیشرفت و دسترسی‌ها...';
  try{
-  const me=await fetch('/api/auth/me',{credentials:'include',cache:'no-store'}).then(r=>r.json());
-  if(!me.authenticated||!me.user){notebookCanUse=false;statusBar.innerHTML='برای بازکردن درس و ذخیره پیشرفت، ابتدا از صفحه اصلی وارد حساب خود شوید. <a href="/" style="color:#e5d4ac">ورود به برنامه</a>';renderTopicGrid();return false;}
+  const response=await fetch('/api/auth/me',{credentials:'include',cache:'no-store'});
+  if(!response.ok)throw new Error('HTTP '+response.status);
+  const me=await response.json();
+  if(!me.authenticated||!me.user){
+   notebookCanUse=false;
+   statusBar.innerHTML='برای بازکردن درس و ذخیره پیشرفت، ابتدا از صفحه اصلی وارد حساب خود شوید. <a href="/" style="color:#e5d4ac">ورود به برنامه</a>';
+   renderTopicGrid();return false;
+  }
   notebookCanUse=true;
   notebookIsAdmin=me.user.role==='admin';
-  const stateResult=await fetch('/api/state',{credentials:'include',cache:'no-store'}).then(r=>r.json());
-  appState=stateResult.state&&typeof stateResult.state==='object'?stateResult.state:{};
+  // /auth/me already returns the complete D1 state. Do not make a second
+  // identical database request to /state during initial page loading.
+  appState=me.state&&typeof me.state==='object'?me.state:{};
   const lockPath=notebookIsAdmin?'/api/admin/settings/demo':'/api/settings/demo';
-  const cfg=await fetch(lockPath,{credentials:'include',cache:'no-store'}).then(r=>r.json());
+  const cfgResponse=await fetch(lockPath,{credentials:'include',cache:'no-store'});
+  if(!cfgResponse.ok)throw new Error('HTTP '+cfgResponse.status);
+  const cfg=await cfgResponse.json();
   notebookLocks=cfg.config?.demoOverrides||appState.demoOverrides||{};
   statusBar.textContent=(notebookIsAdmin?'حالت مدیر: تمام جزوه‌ها قابل دسترسی‌اند.':'پیشرفت شما در حساب کاربری ذخیره می‌شود.')+' | تمرین‌های درست: '+lessons.reduce((n,l)=>n+answeredCount(l.id),0)+' از ۱۰۵۰';
   renderTopicGrid();return true;
- }catch(e){statusBar.textContent='ارتباط با سرور برقرار نشد. صفحه را تازه‌سازی کنید.';return false;}
+ }catch(e){
+  console.error('Grammar notebook initialization failed:',e);
+  statusBar.textContent='بارگذاری اطلاعات کامل نشد. اتصال را بررسی و صفحه را تازه‌سازی کنید.';
+  renderTopicGrid();return false;
+ }
 }
 function saveNotebookProgress(){
  const snapshot=JSON.parse(JSON.stringify(appState));
