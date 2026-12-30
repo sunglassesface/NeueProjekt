@@ -1464,6 +1464,12 @@
         <p>درسنامه صفر تا صد با آرتیکل معین، نامعین و بدون آرتیکل</p>
       </div>
 
+      <div class="grid-card unlocked" id="home-card-adj-copy" onclick="openAdjectiveCopy()">
+        <div class="grid-icon">📗</div>
+        <h3 class="de">Adjektiv II</h3>
+        <p>Eigenständiger Lernbereich · Theorie und Übungen</p>
+      </div>
+
       <div class="grid-card unlocked" id="home-card-practice" data-hcombo="practice" onclick="handleHomeComboClick('practice')">
         <div class="grid-icon">✍️</div>
         <h3 class="de">Übungen</h3>
@@ -2042,6 +2048,11 @@
 
 <script>
 // ==================== STAGE ORDER & UNLOCK LOGIC ====================
+let activeAdjectiveCopy = false;
+function adjectiveStageId(cat, kasus) { return (activeAdjectiveCopy ? 'adj2-' : '') + cat + '-' + kasus; }
+function openAdjectiveCopy() { activeAdjectiveCopy = true; openView('theory-hub'); }
+function openOriginalAdjective() { activeAdjectiveCopy = false; openView('theory-hub'); }
+
 const STAGES = [
   { id: 'def-nom',   cat: 'def',   kasus: 'nom', title: 'آرتیکل معین - Nominativ (نومیناتیو)' },
   { id: 'def-akk',   cat: 'def',   kasus: 'akk', title: 'آرتیکل معین - Akkusativ (اکوزاتیو)' },
@@ -2943,7 +2954,7 @@ function handleHomeComboClick(key) {
     homeRapidSet.clear();
   }, 650);
 
-  if (key === 'adj') openView('theory-hub');
+  if (key === 'adj') { activeAdjectiveCopy = false; openView('theory-hub'); }
   else if (key === 'practice') openPracticeHub();
   else if (key === 'akk') { if (state.demoOverrides && state.demoOverrides['akk'] === false) { showToast('🔒 بخش Akkusativ قفل شده است.'); return; } openView('akk-hub'); }
 }
@@ -4909,7 +4920,11 @@ function getStageIndex(cat, kasus) {
 }
 
 function isStageUnlocked(cat, kasus) {
-  const id = `${cat}-${kasus}`;
+  const id = adjectiveStageId(cat, kasus);
+  if (activeAdjectiveCopy) {
+    const idx = getStageIndex(cat, kasus);
+    return idx <= (Number(state.adjectiveCopyUnlockedIndex) || 0);
+  }
   if (state.demoOverrides && typeof state.demoOverrides[id] === 'boolean') {
     return state.demoOverrides[id];
   }
@@ -5058,7 +5073,7 @@ function openCaseSelection(cat, mode, push = true) {
   const container = document.getElementById('caseGridContainer');
   container.innerHTML = ['nom', 'akk', 'dat', 'gen'].map(kasus => {
     const unlocked = isStageUnlocked(cat, kasus);
-    const sc = getStageScore(`${cat}-${kasus}`);
+    const sc = getStageScore(adjectiveStageId(cat, kasus));
     const lbl = CASE_LABELS[kasus];
     return `
       <div class="grid-card ${unlocked ? 'unlocked' : 'locked'}" onclick="selectCase('${cat}', '${kasus}', '${mode}')">
@@ -5091,7 +5106,7 @@ function openLesson(cat, kasus) {
   state.lastContext.mode = 'theory';
   saveState();
 
-  const stageId = `${cat}-${kasus}`;
+  const stageId = adjectiveStageId(cat, kasus);
   document.getElementById('hdrScore').textContent = getStageScore(stageId);
 
   document.getElementById('lessonContent').innerHTML = getLessonHTML(cat, kasus);
@@ -5415,7 +5430,7 @@ function speakPracticeSentence(stageId, qid, templateStr) {
 
 function renderPracticeQuestions() {
   const { cat, kasus, level, tab } = state.lastContext;
-  const stageId = `${cat}-${kasus}`;
+  const stageId = adjectiveStageId(cat, kasus);
   const qBank = getStageLevelQuestions(cat, kasus, level)[tab];
   const savedMap = state.stageAnswers[stageId] || {};
   const userInputsMap = (state.stageUserInputs && state.stageUserInputs[stageId]) || {};
@@ -5537,8 +5552,14 @@ function recordAnswerResult(stageId, qid, pts, isCorrect, expText, correctAns, r
   }
 
   const newScore = getStageScore(stageId);
-  const currentIdx = STAGES.findIndex(s => s.id === stageId);
-  if (newScore >= 90 && currentIdx === state.unlockedIndex && state.unlockedIndex < STAGES.length - 1) {
+  const currentIdx = STAGES.findIndex(s => s.id === stageId.replace(/^adj2-/, ''));
+  if (activeAdjectiveCopy) {
+    const unlocked = Number(state.adjectiveCopyUnlockedIndex) || 0;
+    if (newScore >= 90 && currentIdx === unlocked && unlocked < STAGES.length - 1) {
+      state.adjectiveCopyUnlockedIndex = unlocked + 1;
+      showToast('🎉 مرحله بعدی Adjektiv II باز شد!');
+    }
+  } else if (newScore >= 90 && currentIdx === state.unlockedIndex && state.unlockedIndex < STAGES.length - 1) {
     state.unlockedIndex += 1;
     showToast(`🎉 تبریک! با کسب ${newScore} امتیاز، قفل «${STAGES[state.unlockedIndex].title}» باز شد!`);
   }
