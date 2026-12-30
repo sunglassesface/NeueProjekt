@@ -2046,11 +2046,184 @@
 <div id="wordMeaningPopup" onclick="event.stopPropagation()"></div>
 <div id="toast" class="toast"></div>
 
+
+<div id="view-adj2-hub" class="view"><div class="welcome-card"><h2 class="de">Grammatik II — Lernheft</h2><p>Sieben Grammatikthemen · Theorie und Übungen</p></div><div class="grid-2" id="adj2-topic-grid"></div><div class="nav-actions"><button class="btn-sec de" onclick="openView('home')">Startseite</button></div></div>
+<div id="view-adj2-lesson" class="view"><div class="welcome-card"><h2 class="de">Grammatik II</h2><p id="adj2-lesson-subtitle"></p></div><div id="adj2-lesson-content"></div><div class="nav-actions"><button class="btn-sec" onclick="openView('adj2-hub')">بازگشت به فهرست</button><button class="btn-pri" onclick="openAdj2Exercises()">رفتن به تمرین‌ها · ۱۵۰ مثال</button></div></div>
+<div id="view-adj2-practice" class="view"><div class="welcome-card"><h2 class="de" id="adj2-practice-title">Grammatik II — Übungen</h2><p id="adj2-practice-subtitle"></p><div class="progress-track"><div id="adj2-practice-fill" class="progress-fill"></div></div><p id="adj2-practice-score"></p></div><div class="practice-tabs"><button id="adj2-tab-mc" onclick="switchAdj2Mode('mc')">چهارگزینه‌ای</button><button id="adj2-tab-blank" onclick="switchAdj2Mode('blank')">خانه‌خالی</button><button id="adj2-tab-write" onclick="switchAdj2Mode('write')">نوشتاری</button></div><div id="adj2-exercise-list"></div><div class="nav-actions"><button class="btn-sec" onclick="openView('adj2-lesson')">بازگشت به جزوه</button><button class="btn-pri" onclick="openView('adj2-hub')">فهرست موضوعات</button></div></div>
 <script>
+
+const adj2Lessons=[
+{id:'adj2_zu',title:'Infinitiv mit zu',fa:'مصدر همراه با zu',level:'A2 → B1',intro:'وقتی دو فعل در یک جمله می‌آیند، گاهی فعل دوم به شکل مصدر می‌آید و پیش از آن zu قرار می‌گیرد. مصدر یعنی شکل اصلی فعل؛ مانند lernen، machen و gehen.',sections:[
+['۱. اول مصدر را بشناس','مصدر همان شکل اصلی فعل است؛ در آلمانی بیشتر مصدرها به -en ختم می‌شوند.','<span class="de">lernen</span> = یاد گرفتن · <span class="de">machen</span> = انجام دادن · <span class="de">gehen</span> = رفتن'],
+['۲. zu کجا می‌آید؟','در ساختار معمول، zu درست پیش از مصدر می‌آید. فعل صرف‌شده در جایگاه دوم جمله می‌ماند و مصدرِ دارای zu به آخر جمله می‌رود.','<span class="de">Ich versuche, Deutsch zu lernen.</span><br>من تلاش می‌کنم آلمانی یاد بگیرم.'],
+['۳. جمله را تکه‌تکه بخوان','Ich = من؛ versuche = تلاش می‌کنم؛ Deutsch = آلمانی؛ zu lernen = یاد گرفتن. پس فعل دوم به آخر جمله رفته است.','<span class="de">Sie hofft, bald eine Arbeit zu finden.</span><br>او امید دارد به‌زودی کاری پیدا کند.'],
+['۴. با فعل‌های جداشدنی','در فعل جداشدنی، zu میان پیشوند و ریشه می‌آید: aufstehen ← aufzustehen؛ einkaufen ← einzukaufen.','<span class="de">Ich versuche, früh aufzustehen.</span><br>تلاش می‌کنم زود بیدار شوم.'],
+['۵. چه وقت zu نمی‌آید؟','بعد از فعل‌های مُدال مثل können، müssen، wollen و dürfen مصدر بدون zu می‌آید. همچنین بعد از lassen و فعل‌های ادراک مانند sehen و hören در ساختار معمول، zu نمی‌آید.','<span class="de">Ich muss heute arbeiten.</span> = امروز باید کار کنم.<br><span class="de">Ich kann schwimmen.</span> = من شنا کرده می‌توانم.'],
+['۶. ساختار um ... zu','برای بیان هدف از um ... zu استفاده می‌کنیم: «برای این‌که ...». این ساختار معمولاً وقتی به کار می‌رود که فاعل دو بخش یکسان باشد.','<span class="de">Ich lerne Deutsch, um in Deutschland zu arbeiten.</span><br>آلمانی می‌خوانم تا در آلمان کار کنم.']],
+quiz:[['کدام جمله درست است؟',['Ich versuche Deutsch lernen.','Ich versuche, Deutsch zu lernen.','Ich zu versuche Deutsch lernen.'],1,'بعد از versuche، مصدر با zu می‌آید و به آخر جمله می‌رود.'],['کدام جمله بدون zu است؟',['Ich muss gehen.','Ich hoffe zu gehen.','Ich versuche zu gehen.'],0,'بعد از فعل مُدال müssen مصدر بدون zu می‌آید.'],['شکل درست فعل aufstehen با zu چیست؟',['zu aufstehen','auf zu stehen','aufzustehen'],2,'در فعل جداشدنی، zu میان پیشوند و ریشه قرار می‌گیرد.']]},
+{id:'adj2_k1',title:'Konjunktiv I',fa:'نقل‌قول غیرمستقیم',level:'B1 → B2',intro:'Konjunktiv I بیشتر برای گزارش‌کردن حرف دیگران استفاده می‌شود؛ یعنی می‌گوییم کسی چه گفته است، بدون این‌که حرف او را به‌عنوان نظر یا تأیید خود بیان کنیم.',sections:[
+['۱. مفهوم را بفهم','در نقل‌قول مستقیم، سخن شخص را عیناً می‌آوریم. در نقل‌قول غیرمستقیم، محتوای سخن او را گزارش می‌کنیم.','مستقیم: <span class="de">Ali sagt: „Ich bin müde.“</span><br>غیرمستقیم: <span class="de">Ali sagt, er sei müde.</span><br>علی می‌گوید که خسته است.'],
+['۲. شکل فعل چگونه ساخته می‌شود؟','برای بیشتر فعل‌ها، ریشه مصدر را می‌گیریم و پایان‌های Konjunktiv I را اضافه می‌کنیم. مهم‌ترین شکل‌ها را جداگانه یاد بگیر.','<span class="de">machen → ich mache, du machest, er mache, wir machen, ihr machet, sie machen</span>'],
+['۳. فعل sein بسیار مهم است','فعل sein شکل‌های ویژه دارد و باید حفظ شود.','<span class="de">ich sei · du seiest · er/sie sei · wir seien · ihr seiet · sie seien</span><br>مثال: <span class="de">Sie sagt, sie sei krank.</span> = او می‌گوید که مریض است.'],
+['۴. فعل haben و werden','این دو فعل نیز شکل‌های پرکاربرد دارند.','<span class="de">haben: ich habe, du habest, er habe, wir haben, ihr habet, sie haben</span><br><span class="de">werden: ich werde, du werdest, er werde, wir werden, ihr werdet, sie werden</span>'],
+['۵. اگر شکل با زمان حال یکی باشد','در بعضی اشخاص، شکل Konjunktiv I با Indikativ یکسان است؛ در این حالت برای روشن‌شدن نقل‌قول، معمولاً از Konjunktiv II استفاده می‌شود.','<span class="de">Sie sagen, sie hätten keine Zeit.</span><br>آن‌ها می‌گویند که وقت ندارند.'],
+['۶. کاربرد در خبر و گزارش','در خبرها، گزارش‌ها و نوشته‌های رسمی زیاد دیده می‌شود. در مکالمه روزمره همیشه لازم نیست از آن استفاده کنی.','<span class="de">Der Minister erklärt, die Lage sei schwierig.</span><br>وزیر توضیح می‌دهد که وضعیت دشوار است.']],
+quiz:[['کدام جمله نقل‌قول غیرمستقیم است؟',['Er sagt: „Ich bin müde.“','Er sagt, er sei müde.','Er sagt, er ist müde gewesen.'],1,'sei شکل Konjunktiv I فعل sein است.'],['شکل سوم‌شخص مفرد Konjunktiv I از sein چیست؟',['ist','wäre','sei'],2,'sein در سوم‌شخص مفرد Konjunktiv I به شکل sei می‌آید.'],['اگر شکل Konjunktiv I با حال ساده یکسان باشد، چه می‌کنیم؟',['همیشه مصدر می‌آوریم','اغلب از Konjunktiv II برای رفع ابهام استفاده می‌کنیم','فعل را حذف می‌کنیم'],1,'برای تمایز نقل‌قول از بیان عادی، در این حالت Konjunktiv II رایج است.']]},
+{id:'adj2_k2',title:'Konjunktiv II',fa:'فرض، آرزو و درخواست مؤدبانه',level:'A2 → B1/B2',intro:'Konjunktiv II برای موقعیت فرضی، آرزو، چیزی خلاف واقع و درخواست مؤدبانه استفاده می‌شود. فعلاً سه شکل مهم را یاد بگیر: hätte، wäre و würde.',sections:[
+['۱. معنی ساده','وقتی درباره چیزی حرف می‌زنیم که واقعی نیست یا فقط تصور می‌کنیم، از Konjunktiv II استفاده می‌کنیم.','<span class="de">Wenn ich reich wäre, würde ich viel reisen.</span><br>اگر ثروتمند می‌بودم، زیاد سفر می‌کردم.'],
+['۲. سه شکل کلیدی','hätte از haben، wäre از sein و würde از werden می‌آیند. این سه شکل را خوب حفظ کن.','<span class="de">Ich hätte Zeit.</span> = وقت می‌داشتم.<br><span class="de">Ich wäre zu Hause.</span> = در خانه می‌بودم.<br><span class="de">Ich würde lernen.</span> = درس می‌خواندم.'],
+['۳. ساختار würde + مصدر','برای بسیاری از فعل‌ها از würde + Infinitiv استفاده می‌کنیم. würde صرف می‌شود و مصدر به آخر جمله می‌رود.','<span class="de">Ich würde ein Auto kaufen.</span><br>من یک موتر می‌خریدم.'],
+['۴. جمله شرطی با wenn','در بخش دارای wenn، فعل صرف‌شده به آخر می‌رود. در بخش نتیجه، اگر جمله اصلی باشد فعل صرف‌شده در جایگاه دوم می‌آید.','<span class="de">Wenn ich mehr Zeit hätte, würde ich Deutsch lernen.</span><br>اگر وقت بیشتری می‌داشتم، آلمانی می‌خواندم.'],
+['۵. درخواست مؤدبانه','با könnte، würde و hätte می‌توانیم درخواست را نرم‌تر و مؤدبانه‌تر بیان کنیم.','<span class="de">Könnten Sie mir bitte helfen?</span><br>ممکن است لطفاً به من کمک کنید؟'],
+['۶. فرق با Konjunktiv I','Konjunktiv I عمدتاً برای گزارش سخن دیگران است؛ Konjunktiv II بیشتر فرض، آرزو، خلاف واقع و ادب را بیان می‌کند.','I: <span class="de">Er sagt, er sei krank.</span> = او می‌گوید مریض است.<br>II: <span class="de">Wenn ich gesund wäre ...</span> = اگر سالم می‌بودم ...']],
+quiz:[['برای «اگر وقت می‌داشتم» کدام درست است؟',['Wenn ich Zeit habe','Wenn ich Zeit hätte','Wenn ich Zeit würde'],1,'hätte شکل Konjunktiv II فعل haben است.'],['کدام درخواست مؤدبانه است؟',['Gib mir Wasser!','Du gibst Wasser.','Könnten Sie mir Wasser geben?'],2,'Könnten Sie ...? درخواست مؤدبانه است.'],['فعل صرف‌شده در بخش wenn معمولاً کجا می‌رود؟',['اول جمله','آخر جمله','بعد از فاعل'],1,'در جمله وابسته با wenn، فعل صرف‌شده در پایان می‌آید.']]},
+{id:'adj2_dass',title:'dass',fa:'جمله وابسته با «که»',level:'A2 → B1',intro:'dass یک حرف ربط است و جمله وابسته می‌سازد. در جمله‌ای که با dass می‌آید، فعل صرف‌شده به آخر جمله می‌رود.',sections:[
+['۱. معنی dass','dass معمولاً به معنی «که» است و جمله دوم را به جمله اول وصل می‌کند.','<span class="de">Ich weiß, dass du müde bist.</span><br>می‌دانم که تو خسته هستی.'],
+['۲. قانون اصلی: فعل آخر','بعد از dass، فاعل می‌آید و فعل صرف‌شده به پایان جمله وابسته منتقل می‌شود.','<span class="de">..., dass er heute arbeitet.</span><br>نه: dass er arbeitet heute.'],
+['۳. جمله را بساز','اول جمله اصلی را بگو؛ سپس dass را اضافه کن؛ فاعل جمله دوم را بیاور؛ بقیه اطلاعات را قرار بده؛ فعل را در آخر بگذار.','Ich glaube + dass + er + heute + kommt.<br><span class="de">Ich glaube, dass er heute kommt.</span><br>فکر می‌کنم که او امروز می‌آید.'],
+['۴. با فعل‌های رایج','بعد از فعل‌هایی مانند wissen، glauben، hoffen، sagen و denken می‌توانیم جمله dass بیاوریم.','<span class="de">Sie sagt, dass sie keine Zeit hat.</span><br>او می‌گوید که وقت ندارد.'],
+['۵. فعل مُدال در پایان','اگر جمله وابسته فعل مُدال داشته باشد، مصدر پیش از فعل مُدال می‌آید و فعل مُدال در پایان قرار می‌گیرد.','<span class="de">Ich weiß, dass du morgen arbeiten musst.</span><br>می‌دانم که فردا باید کار کنی.'],
+['۶. فرق das و dass','das می‌تواند آرتیکل یا ضمیر باشد؛ dass حرف ربط است. اگر بتوانی آن را با welches جایگزین کنی، معمولاً das است؛ اما این آزمایش همیشه برای همه کاربردها کافی نیست.','<span class="de">Das Buch, das ich lese ...</span> = کتابی که می‌خوانم ...<br><span class="de">Ich weiß, dass du kommst.</span> = می‌دانم که می‌آیی.']],
+quiz:[['کدام جمله درست است؟',['Ich weiß, dass du bist müde.','Ich weiß, dass du müde bist.','Ich weiß dass bist du müde.'],1,'فعل bist در جمله وابسته به آخر می‌رود.'],['جای فعل در جمله dass کجاست؟',['آخر جمله وابسته','همیشه اول جمله','پیش از فاعل'],0,'قاعده پایه: فعل صرف‌شده در پایان جمله وابسته.'],['کدام واژه حرف ربط است؟',['das Buch','dass','der'],1,'dass حرف ربط است و جمله وابسته می‌سازد.']]},
+{id:'adj2_sowohl',title:'sowohl ... als auch',fa:'هم ... و هم',level:'A2 → B1',intro:'این ساختار دو شخص، دو چیز یا دو ویژگی را با هم و به شکل مثبت به جمله اضافه می‌کند: هم این و هم آن.',sections:[
+['۱. معنی','sowohl ... als auch یعنی «هم ... و هم». دو بخش هم‌ارزش را به هم وصل می‌کند.','<span class="de">Ich spreche sowohl Deutsch als auch Englisch.</span><br>من هم آلمانی و هم انگلیسی صحبت می‌کنم.'],
+['۲. جای دو بخش','sowohl پیش از بخش اول و als auch پیش از بخش دوم قرار می‌گیرد.','<span class="de">Sie ist sowohl freundlich als auch hilfsbereit.</span><br>او هم مهربان است و هم کمک‌کننده.'],
+['۳. فعل را کجا بگذاریم؟','اگر دو اسم یا دو صفت را در یک جمله وصل کنیم، ساختار جمله عادی می‌ماند؛ فعل صرف‌شده همچنان جایگاه دوم را حفظ می‌کند.','<span class="de">Er kann sowohl kochen als auch backen.</span><br>او هم آشپزی کرده می‌تواند و هم شیرینی بپزد.'],
+['۴. هماهنگی اجزا','بهتر است دو بخش از یک نوع باشند: اسم با اسم، صفت با صفت یا عبارت با عبارت.','درست و متوازن: <span class="de">sowohl schnell als auch zuverlässig</span><br>هم سریع و هم قابل اعتماد.'],
+['۵. وقتی دو فاعل وصل می‌شوند','اگر دو فاعل با این ساختار بیایند، فعل معمولاً جمع می‌شود.','<span class="de">Sowohl Ali als auch Sara sind hier.</span><br>هم علی و هم سارا این‌جا هستند.']],
+quiz:[['معنی ساختار چیست؟',['نه ... و نه','یا ... یا','هم ... و هم'],2,'sowohl ... als auch ساختار مثبت «هم ... و هم» است.'],['کدام جمله درست است؟',['Ich spreche sowohl Deutsch als auch Englisch.','Ich sowohl spreche Deutsch als auch Englisch.','Ich spreche sowohl Deutsch auch als Englisch.'],0,'دو بخش با sowohl و als auch جفت می‌شوند.'],['اگر دو فاعل وصل شوند، کدام فعل مناسب است؟',['Sowohl Ali als auch Sara ist hier.','Sowohl Ali als auch Sara sind hier.','Sowohl Ali als auch Sara sein hier.'],1,'دو فاعل جمع، فعل جمع می‌گیرند.']]},
+{id:'adj2_entweder',title:'entweder ... oder',fa:'یا ... یا',level:'A2 → B1',intro:'این ساختار برای انتخاب یا دو امکان به کار می‌رود: یا گزینه اول یا گزینه دوم.',sections:[
+['۱. معنی','entweder ... oder یعنی «یا ... یا». معمولاً بین دو انتخاب قرار می‌گیرد.','<span class="de">Entweder fahren wir mit dem Bus oder wir nehmen den Zug.</span><br>یا با بس می‌رویم یا قطار را می‌گیریم.'],
+['۲. دو اسم یا دو گزینه','وقتی دو اسم را وصل می‌کنی، entweder پیش از گزینه اول و oder پیش از گزینه دوم می‌آید.','<span class="de">Ich trinke entweder Tee oder Kaffee.</span><br>من یا چای می‌نوشم یا قهوه.'],
+['۳. دو جمله کامل','اگر بعد از oder جمله کامل دوم بیاید، ترتیب عادی جمله را حفظ کن: فعل صرف‌شده در جایگاه دوم.','<span class="de">Entweder lernen wir heute, oder wir lernen morgen.</span><br>یا امروز درس می‌خوانیم یا فردا.'],
+['۴. جای فعل','entweder به‌تنهایی قانون جای فعل را عوض نمی‌کند. جای فعل را ساختار جمله تعیین می‌کند.','<span class="de">Wir können entweder zu Hause bleiben oder ins Kino gehen.</span><br>می‌توانیم یا در خانه بمانیم یا سینما برویم.'],
+['۵. انتخاب روشن','این ساختار معمولاً دو گزینه را به‌عنوان انتخاب مطرح می‌کند؛ برای گزینه‌های بیشتر می‌توان جمله را گسترش داد.','<span class="de">Entweder du rufst mich an, oder du schreibst mir.</span><br>یا به من زنگ می‌زنی یا برایم پیام می‌نویسی.']],
+quiz:[['معنی entweder ... oder چیست؟',['هم ... و هم','یا ... یا','نه ... و نه'],1,'این ساختار دو انتخاب را نشان می‌دهد.'],['کدام جمله درست است؟',['Ich trinke entweder Tee oder Kaffee.','Ich entweder trinke Tee oder Kaffee.','Ich trinke entweder Tee als auch Kaffee.'],0,'entweder پیش از گزینه اول و oder پیش از گزینه دوم می‌آید.'],['این جمله چه می‌گوید: Entweder heute oder morgen?',['هم امروز و هم فردا','نه امروز و نه فردا','یا امروز یا فردا'],2,'دو زمان به‌عنوان انتخاب مطرح شده‌اند.']]},
+{id:'adj2_weder',title:'weder ... noch',fa:'نه ... و نه',level:'A2 → B1',intro:'این ساختار دو چیز یا دو حالت را با هم نفی می‌کند: نه این و نه آن. معمولاً دیگر nicht یا kein اضافه نمی‌کنیم، چون خود ساختار منفی است.',sections:[
+['۱. معنی','weder ... noch یعنی «نه ... و نه». هر دو بخش را منفی می‌کند.','<span class="de">Ich trinke weder Tee noch Kaffee.</span><br>من نه چای می‌نوشم و نه قهوه.'],
+['۲. ترتیب دو بخش','weder پیش از بخش اول و noch پیش از بخش دوم قرار می‌گیرد.','<span class="de">Er ist weder müde noch krank.</span><br>او نه خسته است و نه مریض.'],
+['۳. اشتباه مهم: منفی‌سازی دوباره','در ساختار معمول، همراه weder ... noch، nicht یا kein را برای همان نفی دوباره اضافه نکن.','درست: <span class="de">Ich habe weder Zeit noch Geld.</span><br>نادرست در معنی معمول: <span class="de">Ich habe weder keine Zeit noch kein Geld.</span>'],
+['۴. دو فاعل','اگر دو فاعل را با این ساختار وصل کنیم، فعل معمولاً جمع می‌آید.','<span class="de">Weder Ali noch Sara sind da.</span><br>نه علی این‌جاست و نه سارا.'],
+['۵. با فعل و عبارت','می‌توان دو فعل یا دو عبارت را نیز وصل کرد.','<span class="de">Sie kann weder lesen noch schreiben.</span><br>او نه خوانده می‌تواند و نه نوشته.']],
+quiz:[['معنی weder ... noch چیست؟',['هم ... و هم','یا ... یا','نه ... و نه'],2,'هر دو بخش را نفی می‌کند.'],['کدام جمله درست است؟',['Ich trinke weder Tee noch Kaffee.','Ich trinke weder Tee oder Kaffee.','Ich trinke weder nicht Tee noch Kaffee.'],0,'جفت درست weder ... noch است و نفی دوباره لازم نیست.'],['فعل با دو فاعل معمولاً چگونه می‌آید؟',['جمع','مصدر','همیشه مفرد'],0,'وقتی دو فاعل با هم می‌آیند، فعل معمولاً جمع است.']]}
+];
+function makeAdj2Options(answer,distractors){const out=[answer,...distractors].filter((v,i,a)=>v&&a.indexOf(v)===i);const fallback=['ist','hat','wird','geht','macht','kommt','kann','war','hatte','lernt'];for(const x of fallback){if(out.length>=4)break;if(!out.includes(x))out.push(x);}return out.slice(0,4).sort((a,b)=>a.localeCompare(b,'de'));}
+function adj2ExerciseRows(id){
+ const names=['Ali','Sara','Mia','Tom','Lena'];
+ const places=['in Berlin','in Hamburg','in der Schule','zu Hause','in der Stadt'];
+ const times=['heute','morgen','am Montag','am Abend','nächste Woche'];
+ const rows={
+ zu:[
+  ['Ich versuche, ___ .','Deutsch zu lernen','من تلاش می‌کنم آلمانی یاد بگیرم.','بعد از versuche مصدر با zu می‌آید.',['Deutsch lernen','zu Deutsch lernen','Deutsch zu lerne']],
+  ['Sie hofft, ___ .','eine Arbeit zu finden','او امید دارد کاری پیدا کند.','مصدر دارای zu در پایان می‌آید.',['eine Arbeit finden','zu eine Arbeit finden','eine Arbeit finden zu']],
+  ['Wir planen, ___ .','nach Deutschland zu fahren','ما برنامه داریم به آلمان سفر کنیم.','ساختار planen, ... zu + Infinitiv.',['nach Deutschland fahren','zu nach Deutschland fahren','nach Deutschland zu fahren']],
+  ['Er hat vergessen, ___ .','die Tür zu schließen','او فراموش کرده دروازه را ببندد.','بعد از vergessen مصدر با zu می‌آید.',['die Tür schließen','zu die Tür schließen','die Tür schließen zu']],
+  ['Ich habe keine Zeit, ___ .','lange zu warten','وقت ندارم زیاد منتظر بمانم.','zu پیش از مصدر قرار می‌گیرد.',['lange warten','zu lange warten','lange warten zu']],
+  ['Sie versucht, ___ .','früh aufzustehen','او تلاش می‌کند زود بیدار شود.','در فعل جداشدنی zu میان پیشوند و ریشه می‌آید.',['zu aufstehen','auf zu stehen','früh aufstehen']],
+  ['Wir freuen uns, ___ .','dich zu sehen','ما خوشحالیم تو را می‌بینیم.','بعد از freuen uns مصدر با zu می‌آید.',['dich sehen','zu dich sehen','dich sehen zu']],
+  ['Er hat beschlossen, ___ .','mehr zu üben','او تصمیم گرفته بیشتر تمرین کند.','beschließen با مصدر zu استفاده می‌شود.',['mehr üben','zu mehr üben','mehr üben zu']],
+  ['Ich lerne Deutsch, um ___ .','in Deutschland zu arbeiten','آلمانی می‌خوانم تا در آلمان کار کنم.','برای هدف از um ... zu استفاده می‌شود.',['in Deutschland arbeiten','um in Deutschland arbeiten','zu arbeiten in Deutschland']],
+  ['Sie bittet mich, ___ .','ihr zu helfen','او از من می‌خواهد کمکش کنم.','مصدر با zu در پایان عبارت می‌آید.',['ihr helfen','zu ihr helfen','ihr helfen zu']]
+ ],
+ k1:[
+  ['Ali sagt, er ___ müde.','sei','علی می‌گوید که خسته است.','sei شکل Konjunktiv I از sein است.',['ist','wäre','war']],
+  ['Sara erklärt, sie ___ keine Zeit.','habe','سارا توضیح می‌دهد که وقت ندارد.','habe شکل Konjunktiv I از haben است.',['hat','hätte','hatte']],
+  ['Der Lehrer sagt, die Prüfung ___ leicht.','sei','استاد می‌گوید امتحان آسان است.','برای گزارش سخن از Konjunktiv I استفاده می‌شود.',['ist','wäre','war']],
+  ['Tom berichtet, er ___ morgen kommen.','werde','تام گزارش می‌دهد که فردا خواهد آمد.','werde شکل Konjunktiv I از werden است.',['wird','würde','wurde']],
+  ['Mia sagt, sie ___ Deutsch.','lerne','میا می‌گوید آلمانی می‌خواند.','lerne شکل Konjunktiv I از lernen است.',['lernt','lernte','lernen']],
+  ['Die Zeitung schreibt, es ___ Probleme.','gebe','روزنامه می‌نویسد که مشکلاتی وجود دارد.','gebe شکل Konjunktiv I از geben است.',['gibt','gäbe','gab']],
+  ['Der Arzt sagt, der Patient ___ Ruhe.','brauche','داکتر می‌گوید بیمار به استراحت نیاز دارد.','brauche شکل Konjunktiv I است.',['braucht','brauchte','bräuchte']],
+  ['Sie berichtet, sie ___ in Berlin.','wohne','او گزارش می‌دهد که در برلین زندگی می‌کند.','wohne شکل Konjunktiv I است.',['wohnt','wohnte','wohnen']],
+  ['Der Chef erklärt, die Firma ___ neue Leute.','suche','رئیس توضیح می‌دهد شرکت دنبال افراد جدید است.','suche شکل Konjunktiv I است.',['sucht','suchte','suchen']],
+  ['Er sagt, er ___ das nicht.','wisse','او می‌گوید که این را نمی‌داند.','wisse شکل Konjunktiv I از wissen است.',['weiß','wüsste','wusste']]
+ ],
+ k2:[
+  ['Wenn ich mehr Zeit ___, würde ich lesen.','hätte','اگر وقت بیشتری می‌داشتم، مطالعه می‌کردم.','hätte شکل Konjunktiv II فعل haben است.',['habe','hatte','haben']],
+  ['Wenn ich reich ___, würde ich reisen.','wäre','اگر ثروتمند می‌بودم، سفر می‌کردم.','wäre شکل Konjunktiv II فعل sein است.',['bin','war','sei']],
+  ['Wenn er hier ___, wäre ich froh.','wäre','اگر او این‌جا می‌بود، خوشحال می‌شدم.','برای فرض از wäre استفاده می‌شود.',['ist','sei','war']],
+  ['Ich ___ gern einen Kaffee.','hätte','من با میل یک قهوه می‌داشتم.','درخواست مؤدبانه با hätte ممکن است.',['habe','hatte','habe gern']],
+  ['___ Sie mir bitte helfen?','Könnten','ممکن است لطفاً کمکم کنید؟','Könnten درخواست مؤدبانه است.',['Können','Konnten','Könnt']],
+  ['Wenn wir Urlaub ___, würden wir fahren.','hätten','اگر رخصتی می‌داشتیم، سفر می‌کردیم.','فاعل جمع: hätten.',['haben','hatten','habe']],
+  ['Ich ___ das Auto kaufen, wenn es billiger wäre.','würde','اگر موتر ارزان‌تر می‌بود، آن را می‌خریدم.','würde + مصدر ساختار رایج Konjunktiv II است.',['werde','wurde','wäre']],
+  ['Wenn du früher ___, kämen wir pünktlich.','kämest','اگر زودتر می‌آمدی، به‌موقع می‌رسیدیم.','kämest شکل Konjunktiv II فعل kommen برای du است.',['kommst','kamst','kommest']],
+  ['An deiner Stelle ___ ich warten.','würde','اگر جای تو می‌بودم، منتظر می‌ماندم.','در توصیه فرضی از würde استفاده می‌شود.',['werde','wurde','wäre']],
+  ['Wenn sie gesund ___, könnte sie arbeiten.','wäre','اگر او سالم می‌بود، می‌توانست کار کند.','wäre بیانگر حالت فرضی است.',['ist','sei','war']]
+ ],
+ dass:[
+  ['Ich weiß, dass du heute ___ .','kommst','می‌دانم که امروز می‌آیی.','فعل صرف‌شده در جمله dass در پایان می‌آید.',['du kommst','kommen','kamst']],
+  ['Sie sagt, dass sie müde ___ .','ist','او می‌گوید که خسته است.','فعل ist در پایان جمله وابسته می‌آید.',['sie ist','sein','war']],
+  ['Wir glauben, dass er in Berlin ___ .','wohnt','فکر می‌کنیم او در برلین زندگی می‌کند.','فعل جمله وابسته در آخر می‌آید.',['er wohnt','wohnen','wohnte']],
+  ['Ich hoffe, dass du mir ___ .','hilfst','امیدوارم به من کمک کنی.','hilfst فعل صرف‌شده و در پایان است.',['du hilfst','helfen','half']],
+  ['Er weiß, dass sie Deutsch ___ .','lernt','او می‌داند که او آلمانی می‌خواند.','در جمله dass فعل به آخر می‌رود.',['sie lernt','lernen','lernte']],
+  ['Sie denkt, dass der Zug pünktlich ___ .','kommt','او فکر می‌کند قطار به‌موقع می‌آید.','فعل kommen در پایان جمله قرار دارد.',['der Zug kommt','kommen','kam']],
+  ['Ich finde, dass das Wetter schön ___ .','ist','فکر می‌کنم هوا خوب است.','ist در پایان جمله وابسته است.',['das Wetter ist','sein','war']],
+  ['Wir wissen, dass ihr heute ___ .','arbeitet','می‌دانیم که شما امروز کار می‌کنید.','فعل بعد از dass به پایان می‌رود.',['ihr arbeitet','arbeiten','arbeitet ihr']],
+  ['Er sagt, dass er morgen ___ muss.','arbeiten','او می‌گوید فردا باید کار کند.','با فعل مُدال، مصدر پیش از فعل مُدال می‌آید.',['muss arbeiten','arbeitet','zu arbeiten']],
+  ['Sie glaubt, dass ich die Antwort ___ .','kenne','او باور دارد که من پاسخ را می‌دانم.','فعل صرف‌شده در آخر جمله وابسته است.',['ich kenne','kennen','kannte']]
+ ],
+ sowohl:[
+  ['Ich spreche sowohl Deutsch ___ auch Englisch.','als','من هم آلمانی و هم انگلیسی صحبت می‌کنم.','ساختار ثابت sowohl ... als auch است.',['und','oder','noch']],
+  ['Sie ist sowohl klug ___ auch freundlich.','als','او هم باهوش است و هم مهربان.','بخش دوم با als auch می‌آید.',['und','oder','noch']],
+  ['Er kann sowohl lesen ___ auch schreiben.','als','او هم خوانده می‌تواند و هم نوشته.','دو مصدر با sowohl ... als auch وصل شده‌اند.',['und','oder','noch']],
+  ['Wir besuchen sowohl Berlin ___ auch Hamburg.','als','ما هم برلین و هم هامبورگ را دیدن می‌کنیم.','ساختار دو گزینه مثبت را وصل می‌کند.',['und','oder','noch']],
+  ['Sowohl Ali ___ auch Sara sind hier.','als','هم علی و هم سارا این‌جا هستند.','وقتی دو فاعل وصل شوند، فعل جمع می‌آید.',['und','oder','noch']],
+  ['Sie arbeitet sowohl schnell ___ auch genau.','als','او هم سریع و هم دقیق کار می‌کند.','دو صفت/قید هم‌نوع وصل شده‌اند.',['und','oder','noch']],
+  ['Ich mag sowohl Tee ___ auch Kaffee.','als','من هم چای و هم قهوه را دوست دارم.','جفت درست als auch است.',['und','oder','noch']],
+  ['Er hat sowohl Erfahrung ___ auch Geduld.','als','او هم تجربه دارد و هم حوصله.','دو اسم با ساختار مثبت وصل شده‌اند.',['und','oder','noch']],
+  ['Das Hotel ist sowohl sauber ___ auch günstig.','als','هوتل هم پاک است و هم ارزان.','ساختار دو ویژگی را وصل می‌کند.',['und','oder','noch']],
+  ['Wir lernen sowohl Grammatik ___ auch Wörter.','als','ما هم گرامر و هم واژه‌ها را می‌آموزیم.','als auch دو مفعول را وصل می‌کند.',['und','oder','noch']]
+ ],
+ entweder:[
+  ['Ich trinke entweder Tee ___ Kaffee.','oder','من یا چای می‌نوشم یا قهوه.','جفت ثابت entweder ... oder است.',['und','als','noch']],
+  ['Wir fahren entweder heute ___ morgen.','oder','ما یا امروز می‌رویم یا فردا.','گزینه دوم با oder معرفی می‌شود.',['und','als','noch']],
+  ['Entweder lernst du jetzt, ___ du lernst später.','oder','یا حالا درس می‌خوانی یا بعداً.','oder جمله یا گزینه دوم را وصل می‌کند.',['und','als','noch']],
+  ['Sie nimmt entweder den Bus ___ den Zug.','oder','او یا بس را می‌گیرد یا قطار را.','ساختار انتخابی یا ... یا است.',['und','als','noch']],
+  ['Wir bleiben entweder hier ___ gehen nach Hause.','oder','یا این‌جا می‌مانیم یا به خانه می‌رویم.','گزینه دوم با oder می‌آید.',['und','als','noch']],
+  ['Du kannst entweder anrufen ___ schreiben.','oder','می‌توانی یا زنگ بزنی یا پیام بنویسی.','دو مصدر با entweder ... oder وصل شده‌اند.',['und','als','noch']],
+  ['Er arbeitet entweder am Montag ___ am Dienstag.','oder','او یا دوشنبه کار می‌کند یا سه‌شنبه.','برای انتخاب زمان از oder استفاده می‌شود.',['und','als','noch']],
+  ['Entweder kochen wir, ___ wir bestellen Essen.','oder','یا آشپزی می‌کنیم یا غذا سفارش می‌دهیم.','دو جمله کامل به هم وصل شده‌اند.',['und','als','noch']],
+  ['Sie möchte entweder schlafen ___ spazieren gehen.','oder','او می‌خواهد یا بخوابد یا قدم بزند.','دو مصدر هم‌سطح وصل شده‌اند.',['und','als','noch']],
+  ['Ich nehme entweder das rote ___ das blaue Hemd.','oder','من یا پیراهن سرخ را می‌گیرم یا آبی را.','گزینه دوم با oder می‌آید.',['und','als','noch']]
+ ],
+ weder:[
+  ['Ich trinke weder Tee ___ Kaffee.','noch','من نه چای می‌نوشم و نه قهوه.','جفت ثابت weder ... noch است.',['oder','und','als']],
+  ['Er ist weder müde ___ krank.','noch','او نه خسته است و نه مریض.','noch بخش دوم نفی را می‌آورد.',['oder','und','als']],
+  ['Sie hat weder Zeit ___ Geld.','noch','او نه وقت دارد و نه پول.','دو اسم با weder ... noch نفی می‌شوند.',['oder','und','als']],
+  ['Weder Ali ___ Sara sind da.','noch','نه علی این‌جاست و نه سارا.','دو فاعل با هم، فعل جمع می‌گیرند.',['oder','und','als']],
+  ['Er kann weder lesen ___ schreiben.','noch','او نه خوانده می‌تواند و نه نوشته.','دو مصدر منفی شده‌اند.',['oder','und','als']],
+  ['Das Zimmer ist weder groß ___ hell.','noch','اتاق نه بزرگ است و نه روشن.','noch بخش دوم را وصل می‌کند.',['oder','und','als']],
+  ['Ich habe weder Hunger ___ Durst.','noch','من نه گرسنه‌ام و نه تشنه.','برای نفی دو اسم از ساختار استفاده می‌شود.',['oder','und','als']],
+  ['Sie spricht weder Deutsch ___ Englisch.','noch','او نه آلمانی صحبت می‌کند و نه انگلیسی.','ساختار منفی به noch نیاز دارد.',['oder','und','als']],
+  ['Weder der Lehrer ___ die Schüler kommen.','noch','نه استاد می‌آید و نه شاگردان.','دو فاعل با weder ... noch می‌آیند.',['oder','und','als']],
+  ['Er möchte weder warten ___ gehen.','noch','او نه می‌خواهد منتظر بماند و نه برود.','noch بخش دوم را معرفی می‌کند.',['oder','und','als']]
+ ]
+ };
+ const base=rows[id.replace(/^adj2_/, '')]||[];
+ const extras=names.map((n,i)=>n);
+ const out=[];
+ for(let round=0;round<5;round++) for(let j=0;j<10;j++){
+  const r=base[j],name=names[round],place=places[round],time=times[round];
+  let sentence=r[0].replace('Ali',name).replace('Sara',name).replace('Berlin',place.replace('in ','')).replace('heute',time);
+  // Five distinct real-life contexts for every pattern create 50 non-identical prompts per topic.
+  sentence=time+' übt '+name+' diesen Satz: '+sentence;
+  if(id==='zu') sentence=sentence.replace('Ich versuche','Ich versuche').replace('Deutsch zu lernen','Deutsch zu lernen');
+  const ans=r[1], full=sentence.replace('___',ans);
+  out.push({id:id+'-'+round+'-'+j,s:sentence,ans,full,fa:r[2],exp:r[3],opts:makeExerciseOptions(ans,r[4])});
+ }
+ return out;
+}
+let adj2Current=0,adj2Mode='mc';
+function adj2Progress(id){return state.grammarNotebookProgress?.[id]?.exerciseAnswers||{};}
+function renderAdj2Hub(){const el=document.getElementById('adj2-topic-grid');if(!el)return;el.innerHTML=adj2Lessons.map((l,i)=>{const done=Object.values(adj2Progress(l.id)).filter(Boolean).length;return '<div class="grid-card unlocked" onclick="openAdj2Lesson('+i+')"><div class="grid-icon">📘</div><h3 class="de">'+l.title+'</h3><p>'+l.fa+' · '+l.level+'</p><p>'+done+'/150 تمرین درست</p></div>';}).join('');}
+function openAdj2Lesson(i){adj2Current=i;const l=adj2Lessons[i];document.getElementById('adj2-lesson-subtitle').textContent=l.fa+' · '+l.level;document.getElementById('adj2-lesson-content').innerHTML='<div class="lesson-lead"><strong class="de">'+l.title+'</strong><p>'+l.intro+'</p></div>'+l.sections.map(s=>'<div class="lesson-box"><h3>'+s[0]+'</h3><p>'+s[1]+'</p><div class="example">'+s[2]+'</div></div>').join('');if(typeof decorateGermanWords==='function')decorateGermanWords(document.getElementById('adj2-lesson-content'));openView('adj2-lesson');}
+function openAdj2Exercises(){const l=adj2Lessons[adj2Current];document.getElementById('adj2-practice-title').textContent=l.title+' — Übungen';document.getElementById('adj2-practice-subtitle').textContent=l.fa+' · '+l.level+' · ۵۰ مثال در هر نوع';switchAdj2Mode('mc');openView('adj2-practice');}
+function switchAdj2Mode(mode){adj2Mode=mode;['mc','blank','write'].forEach(x=>document.getElementById('adj2-tab-'+x).classList.toggle('active',x===mode));renderAdj2Exercises();}
+function renderAdj2Exercises(){const l=adj2Lessons[adj2Current],rows=adj2ExerciseRows(l.id),saved=adj2Progress(l.id),done=Object.values(saved).filter(Boolean).length;document.getElementById('adj2-practice-score').textContent='پاسخ‌های درست ثبت‌شده: '+done+' از ۱۵۰';document.getElementById('adj2-practice-fill').style.width=(done/150*100)+'%';const list=document.getElementById('adj2-exercise-list');list.innerHTML=rows.map((q,i)=>{const key=adj2Mode+'-'+q.id,solved=saved[key]===true,prompt=adj2Mode==='write'?'جمله کامل آلمانی را بنویسید: '+q.s.replace('___','________'):q.s,opts=adj2Mode==='mc'?'<div class="grid-2">'+q.opts.map((o,j)=>'<button class="btn-sec" data-i="'+i+'" data-option="'+o.replace(/"/g,'&quot;')+'">'+String.fromCharCode(65+j)+') '+o+'</button>').join('')+'</div>':'',input=adj2Mode==='mc'?'':'<input id="adj2-answer-'+i+'" placeholder="'+(adj2Mode==='blank'?'واژه یا عبارت درست':'جمله کامل آلمانی')+'" '+(solved?'disabled':'')+'>';return '<div class="lesson-box"><div class="muted">'+(i+1)+' از ۵۰ · '+(solved?'تکمیل شده':'تمرین')+'</div><p>'+q.fa+'</p><p class="de" style="direction:ltr;text-align:left">'+prompt+'</p>'+opts+input+'<div class="nav-actions"><button class="btn-pri" onclick="checkAdj2Exercise('+i+')">بررسی پاسخ</button><button class="btn-sec" onclick="speakGerman('+JSON.stringify(q.s.replace('___',' '))+')">🔊 تلفظ</button></div><p id="adj2-feedback-'+i+'">'+(solved?'✓ پاسخ درست قبلاً ثبت شده.':'')+'</p></div>';}).join('');list.querySelectorAll('button[data-i]').forEach(b=>b.onclick=()=>checkAdj2Exercise(Number(b.dataset.i),b.dataset.option));}
+function checkAdj2Exercise(i,chosen){const l=adj2Lessons[adj2Current],q=adj2ExerciseRows(l.id)[i],key=adj2Mode+'-'+q.id,value=adj2Mode==='mc'?chosen:document.getElementById('adj2-answer-'+i)?.value||'',expected=adj2Mode==='write'?q.full:q.ans,norm=v=>String(v||'').trim().toLowerCase().replace(/[.!?،,؛]/g,'').replace(/\\s+/g,' '),ok=norm(value)===norm(expected),fb=document.getElementById('adj2-feedback-'+i);if(ok){if(!state.grammarNotebookProgress)state.grammarNotebookProgress={};if(!state.grammarNotebookProgress[l.id])state.grammarNotebookProgress[l.id]={exerciseAnswers:{}};if(!state.grammarNotebookProgress[l.id].exerciseAnswers)state.grammarNotebookProgress[l.id].exerciseAnswers={};state.grammarNotebookProgress[l.id].exerciseAnswers[key]=true;fb.textContent='✓ درست است. '+q.exp;saveState();renderAdj2Hub();renderAdj2Exercises();}else fb.textContent='هنوز درست نیست. '+q.exp;}
 // ==================== STAGE ORDER & UNLOCK LOGIC ====================
 let activeAdjectiveCopy = false;
 function adjectiveStageId(cat, kasus) { return (activeAdjectiveCopy ? 'adj2-' : '') + cat + '-' + kasus; }
-function openAdjectiveCopy() { activeAdjectiveCopy = true; openView('theory-hub'); }
+function openAdjectiveCopy() { activeAdjectiveCopy = true; renderAdj2Hub(); openView('adj2-hub'); }
 function openOriginalAdjective() { activeAdjectiveCopy = false; openView('theory-hub'); }
 
 const STAGES = [
@@ -5018,6 +5191,7 @@ function openView(viewId) {
     renderLearnedWordsList();
   } else if (viewId === 'mistakes') {
     renderMistakesView();
+  } else if (viewId === 'adj2-hub') { renderAdj2Hub();
   } else if (viewId === 'practice-adj-hub') {
     updateLocksUI();
   } else if (viewId === 'akk-practice') {
