@@ -115,14 +115,14 @@ const practiceTasks = {
  entweder:[{prompt:'تکمیل کن: entweder Tee ___ Kaffee',answers:['oder'],hint:'ساختار انتخابی: entweder ... oder.'},{prompt:'جمله را کامل کن: Wir können entweder bleiben ___ ins Kino gehen.',answers:['oder'],hint:'گزینهٔ دوم با oder معرفی می‌شود.'}],
  weder:[{prompt:'تکمیل کن: weder Tee ___ Kaffee',answers:['noch'],hint:'ساختار منفی: weder ... noch.'},{prompt:'تکمیل کن: Ich habe weder Zeit ___ Geld.',answers:['noch'],hint:'برای بخش دوم از noch استفاده می‌شود.'}]
 };
-function answeredCount(id){return Object.values(appState.grammarNotebookProgress?.[id]?.answers||{}).filter(Boolean).length}
+function answeredCount(id){const p=appState.grammarNotebookProgress?.[id]||{};return Object.values(p.exerciseAnswers||{}).filter(Boolean).length}
 function isLessonUnlocked(id){return notebookIsAdmin || notebookLocks['grammar-'+id] !== false}
 function renderTopicGrid(){
  grid.innerHTML='';
  lessons.forEach((l,i)=>{
   const done=answeredCount(l.id), locked=!isLessonUnlocked(l.id);
   const b=document.createElement('button');b.className='topic'+(locked?' locked':'');
-  b.innerHTML='<span class="num">'+(i+1)+'</span><b>'+l.title+'</b><small>'+l.fa+'<br>'+l.level+'</small><span class="topic-progress">'+done+'/5 تمرین درست</span>';
+  b.innerHTML='<span class="num">'+(i+1)+'</span><b>'+l.title+'</b><small>'+l.fa+'<br>'+l.level+'</small><span class="topic-progress">'+done+'/150 تمرین درست</span>';
   b.disabled=locked;b.onclick=()=>openLesson(i);grid.appendChild(b);
  });
 }
@@ -136,14 +136,14 @@ async function loadNotebookContext(){
   const lockPath=notebookIsAdmin?'/api/admin/settings/demo':'/api/settings/demo';
   const cfg=await fetch(lockPath,{credentials:'include',cache:'no-store'}).then(r=>r.json());
   notebookLocks=cfg.config?.demoOverrides||appState.demoOverrides||{};
-  statusBar.textContent=(notebookIsAdmin?'حالت مدیر: تمام جزوه‌ها قابل دسترسی‌اند.':'پیشرفت شما در حساب کاربری ذخیره می‌شود.')+' | تمرین‌های درست: '+lessons.reduce((n,l)=>n+answeredCount(l.id),0);
+  statusBar.textContent=(notebookIsAdmin?'حالت مدیر: تمام جزوه‌ها قابل دسترسی‌اند.':'پیشرفت شما در حساب کاربری ذخیره می‌شود.')+' | تمرین‌های درست: '+lessons.reduce((n,l)=>n+answeredCount(l.id),0)+' از ۱۰۵۰';
   renderTopicGrid();return true;
  }catch(e){statusBar.textContent='ارتباط با سرور برقرار نشد. صفحه را تازه‌سازی کنید.';return false;}
 }
 function saveNotebookProgress(){
  const snapshot=JSON.parse(JSON.stringify(appState));
  fetch('/api/state',{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({state:snapshot})})
- .then(r=>r.json().then(data=>({ok:r.ok,data}))).then(({ok,data})=>{if(!ok)throw new Error(data.error||'ذخیره انجام نشد');statusBar.textContent='پیشرفت در D1 ذخیره شد. تمرین‌های درست: '+lessons.reduce((n,l)=>n+answeredCount(l.id),0);renderTopicGrid();})
+ .then(r=>r.json().then(data=>({ok:r.ok,data}))).then(({ok,data})=>{if(!ok)throw new Error(data.error||'ذخیره انجام نشد');statusBar.textContent='پیشرفت در D1 ذخیره شد. تمرین‌های درست: '+lessons.reduce((n,l)=>n+answeredCount(l.id),0)+' از ۱۰۵۰';renderTopicGrid();})
  .catch(e=>{statusBar.textContent='خطا در ذخیره پیشرفت: '+e.message;});
 }
 function setAnswerProgress(id,key,correct){
@@ -263,6 +263,8 @@ function exerciseRows(id){
  for(let round=0;round<5;round++) for(let j=0;j<10;j++){
   const r=base[j],name=names[round],place=places[round],time=times[round];
   let sentence=r[0].replace('Ali',name).replace('Sara',name).replace('Berlin',place.replace('in ','')).replace('heute',time);
+  // Five distinct real-life contexts for every pattern create 50 non-identical prompts per topic.
+  sentence=time+' übt '+name+' diesen Satz: '+sentence;
   if(id==='zu') sentence=sentence.replace('Ich versuche','Ich versuche').replace('Deutsch zu lernen','Deutsch zu lernen');
   const ans=r[1], full=sentence.replace('___',ans);
   out.push({id:id+'-'+round+'-'+j,s:sentence,ans,full,fa:r[2],exp:r[3],opts:[ans,...r[4]].sort((a,b)=>a.localeCompare(b,'de'))});
