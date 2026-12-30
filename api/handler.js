@@ -338,12 +338,17 @@ export default async function handler(req, res) {
     }
 
     if (path === '/vocabulary/catalog' && req.method === 'POST') {
-      await requireSession(req.env?.DB ? req : req, req.env.DB);
+      await requireSession(req, req.env.DB);
+      const catalogHash = String(req.body?.catalogHash || '').slice(0, 100);
+      if (!catalogHash) throw fail('نسخهٔ فهرست واژگان مشخص نیست.');
+      const currentHash = await readSetting(req.env.DB, 'german_vocabulary_catalog_hash');
+      if (currentHash === catalogHash) return json(res, 200, { ok:true, processed:0, unchanged:true });
       const entries = Array.isArray(req.body?.entries) ? req.body.entries : [];
       if (entries.length > 1500) throw fail('تعداد واژه‌های ارسالی بیش از حد مجاز است.');
-      let inserted = 0;
-      for (const entry of entries) { await upsertVocabularyEntry(req.env.DB, entry); inserted++; }
-      return json(res, 200, { ok:true, processed:inserted });
+      let processed = 0;
+      for (const entry of entries) { await upsertVocabularyEntry(req.env.DB, entry); processed++; }
+      await writeSetting(req.env.DB, 'german_vocabulary_catalog_hash', catalogHash);
+      return json(res, 200, { ok:true, processed, unchanged:false });
     }
 
     if (path === '/vocabulary/progress' && req.method === 'POST') {
