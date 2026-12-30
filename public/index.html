@@ -3449,6 +3449,138 @@ const GENERAL_WORDS = {
   immer: 'همیشه', oft: 'اغلب', manchmal: 'گاهی', schon: 'از قبل / دیگر', noch: 'هنوز', wieder: 'دوباره', zusammen: 'با هم', gern: 'با میل'
 };
 
+
+const GERMAN_VOCABULARY_CATALOG_VERSION = 'german-vocabulary-2026-12-30-v1';
+let germanVocabularyCatalogSync = null;
+
+function buildGermanVocabularyCatalog() {
+  const entries = new Map();
+  const add = (entry) => {
+    const lemma = String(entry.lemma || '').trim();
+    if (!lemma) return;
+    const key = lemma.normalize('NFC').toLocaleLowerCase('de-DE');
+    const old = entries.get(key);
+    if (!old) entries.set(key, { ...entry, forms:[...new Set(entry.forms || [])] });
+    else {
+      old.forms = [...new Set([...(old.forms || []), ...(entry.forms || [])])];
+      if ((!old.translationFa || old.translationFa === 'واژه آلمانی (معنی در متن)') && entry.translationFa) old.translationFa = entry.translationFa;
+      if (entry.conjugations) old.conjugations = entry.conjugations;
+      if (entry.adjectiveDeclensions) old.adjectiveDeclensions = entry.adjectiveDeclensions;
+      if (entry.gender) old.gender = entry.gender;
+      if (entry.article) old.article = entry.article;
+      if (entry.plural) old.plural = entry.plural;
+    }
+  };
+
+  for (const [lemma, v] of Object.entries(VERB_LEXICON || {})) {
+    const forms = [lemma];
+    for (const [tense, rows] of Object.entries(v)) {
+      if (!Array.isArray(rows)) continue;
+      for (let i=0;i<rows.length;i++) {
+        const phrase = String(rows[i]);
+        forms.push(phrase);
+        const parts = phrase.split(/\\s+/);
+        if (parts.length) forms.push(parts[parts.length-1]);
+      }
+    }
+    for (const [form, base] of Object.entries(VERB_FORM_TO_INF || {})) if (base === lemma) forms.push(form);
+    add({ lemma:v.inf || lemma, translationFa:v.fa || '', partOfSpeech:'verb', conjugations:v, forms:[...new Set(forms)], metadata:{catalog:'VERB_LEXICON'} });
+  }
+
+  const nounGroups = new Map();
+  for (const [surface, n] of Object.entries(NOUN_LEXICON || {})) {
+    const cleanSurface = String(surface);
+    const candidates = [n.mask, n.fem, n.neut].filter(x => x && x !== '—');
+    let articleWord = candidates.find(x => x.replace(/^(der|die|das)\\s+/i,'').toLocaleLowerCase('de-DE') === cleanSurface);
+    if (!articleWord) articleWord = candidates[0] || n.pl || cleanSurface;
+    const lemma = articleWord.replace(/^(der|die|das)\\s+/i,'');
+    const article = (articleWord.match(/^(der|die|das)/i) || [null])[0];
+    const gender = article === 'der' ? 'masculine' : article === 'die' ? 'feminine' : article === 'das' ? 'neuter' : null;
+    const key = lemma.toLocaleLowerCase('de-DE');
+    if (!nounGroups.has(key)) nounGroups.set(key,{lemma,translationFa:n.fa||'',partOfSpeech:'noun',gender,article,plural:n.pl||'',forms:[],metadata:{catalog:'NOUN_LEXICON',genitive:n.gen||''}});
+    const item=nounGroups.get(key);
+    item.forms.push(cleanSurface, articleWord, n.pl, n.gen);
+    for(const a of candidates)item.forms.push(a);
+  }
+  for(const item of nounGroups.values()) add({...item,forms:item.forms.filter(Boolean)});
+
+  const adjectives = [...(PERSON_ADJS_A1||[]),...(THING_ADJS_A1||[]),...(PERSON_ADJS_A2||[]),...(THING_ADJS_A2||[])];
+  for(const a of adjectives) {
+    const declensions={};
+    const forms=[a.base,a.stem];
+    for(const [articleType, cases] of Object.entries(ENDINGS_MAP||{})) {
+      declensions[articleType]={};
+      for(const [kasus, genders] of Object.entries(cases||{})) {
+        declensions[articleType][kasus]={};
+        for(const [gender, ending] of Object.entries(genders||{})) {
+          const form=a.stem+ending;
+          declensions[articleType][kasus][gender]=form;
+          forms.push(form);
+        }
+      }
+    }
+    add({lemma:a.base,translationFa:a.fa,partOfSpeech:'adjective',adjectiveDeclensions:declensions,forms:[...new Set(forms)],metadata:{catalog:'ADJEKTIV',stem:a.stem}});
+  }
+
+  const pronouns=new Set(['ich','du','er','sie','es','wir','ihr','mich','dich','ihn','uns','euch']);
+  const articles=new Set(['der','die','das','den','dem','des','ein','eine','einen','einem','einer','eines','kein','keine','keinen','mein','meine','meinen']);
+  const prepositions=new Set(['für','ohne','gegen','durch','um','mit','bei','nach','seit','von','zu','in','auf','neben','über','vor','hinter','unter','zwischen']);
+  const conjunctions=new Set(['und','oder','aber','weil','dass','wenn','obwohl','damit']);
+  for(const [word,translationFa] of Object.entries(GENERAL_WORDS||{})) {
+    const lower=word.toLocaleLowerCase('de-DE');
+    const partOfSpeech=pronouns.has(lower)?'pronoun':articles.has(lower)?'article':prepositions.has(lower)?'preposition':conjunctions.has(lower)?'conjunction':['heute','morgen','gestern','hier','dort','sehr','nicht','immer','oft','manchmal','schon','noch','wieder','zusammen','gern'].includes(lower)?'adverb':'other';
+    add({lemma:word,translationFa,partOfSpeech,forms:[word],metadata:{catalog:'GENERAL_WORDS'}});
+  }
+  return [...entries.values()];
+}
+
+async function ensureGermanVocabularyCatalog() {
+  if (!apiAuthenticated || !state.user || Number(state.user.id) <= 0) return;
+  if (germanVocabularyCatalogSync) return germanVocabularyCatalogSync;
+  germanVocabularyCatalogSync = (async()=>{
+    const entries=buildGermanVocabularyCatalog();
+    const result=await apiRequest('/vocabulary/catalog',{method:'POST',body:{catalogHash:GERMAN_VOCABULARY_CATALOG_VERSION,entries}});
+    console.info('German vocabulary catalog:',result);
+    return result;
+  })().catch(error=>{germanVocabularyCatalogSync=null;console.error('Vocabulary catalog sync failed:',error);});
+  return germanVocabularyCatalogSync;
+}
+
+async function resolveCentralVocabulary(info, rawForm, sourceContext) {
+  if (!apiAuthenticated || !state.user || Number(state.user.id) <= 0) return info;
+  const entry={
+    lemma:info.displayFront,
+    translationFa:info.fa,
+    partOfSpeech:info.type==='verb'?'verb':info.type==='noun'?'noun':info.type==='adj'?'adjective':(info.partOfSpeech||'other'),
+    gender:info.nounData?.gender || null,
+    article:info.nounData?.article || null,
+    plural:info.nounData?.pl || null,
+    conjugations:info.verbData || {},
+    adjectiveDeclensions:info.adjData || {},
+    forms:[rawForm,info.displayFront],
+    metadata:{legacyKey:info.key,source:'existing-project-dictionary'},
+    example:sourceContext?.example || '',
+    exampleTranslation:sourceContext?.translation || ''
+  };
+  const source=sourceContext?.title?{key:sourceContext.key||'existing-app:'+sourceContext.title,title:sourceContext.title,type:'lesson',section:sourceContext.section||''}:null;
+  const result=await apiRequest('/vocabulary/resolve',{method:'POST',body:{entry,form:rawForm,source}});
+  return {...info,vocabularyId:result.entry.id,displayFront:result.entry.lemma,fa:result.entry.translationFa||info.fa,centralEntry:result.entry};
+}
+
+async function recordVocabularyPracticeFromText(textValue, isCorrect) {
+  if (!isCorrect || !apiAuthenticated || !state.user || Number(state.user.id)<=0) return;
+  const tokens=String(textValue||'').match(/[a-zA-ZäöüÄÖÜß]+/g)||[];
+  const unique=[...new Set(tokens.map(x=>x.toLocaleLowerCase('de-DE')))].slice(0,8);
+  for(const token of unique) {
+    const info=analyzeWordEntry(token);
+    if(!info || !info.displayFront || info.fa==='واژه آلمانی (معنی در متن)') continue;
+    try {
+      const resolved=await resolveCentralVocabulary(info,token,null);
+      if(resolved.vocabularyId) await apiRequest('/vocabulary/progress',{method:'POST',body:{vocabularyId:resolved.vocabularyId,status:'learning',correct:1}});
+    } catch(error) { console.warn('Vocabulary practice progress sync failed:',error); }
+  }
+}
+
 function analyzeWordEntry(rawWord) {
   const clean = rawWord.replace(/^[^a-zA-ZäöüÄÖÜß]+|[^a-zA-ZäöüÄÖÜß]+$/g, '');
   const lower = clean.toLocaleLowerCase('de-DE');
@@ -3505,59 +3637,41 @@ function analyzeWordEntry(rawWord) {
   };
 }
 
-function showWordMeaning(el, event) {
+async function showWordMeaning(el, event) {
   event.stopPropagation();
   const popup = document.getElementById('wordMeaningPopup');
   document.querySelectorAll('.speak-word.meaning-active').forEach(n => n.classList.remove('meaning-active'));
   el.classList.add('meaning-active');
-
   const raw = el.dataset.word || el.textContent;
-  const info = analyzeWordEntry(raw);
+  let info = analyzeWordEntry(raw);
+  const scope = el.closest('.lesson-box,.q-card,.example,.lesson-lead') || el.parentElement;
+  const sourceText = String(scope?.innerText || '').trim().slice(0,1800);
+  const sourceTitle = scope?.querySelector('h2,h3,strong')?.innerText || 'درس‌های برنامه';
+  try {
+    await ensureGermanVocabularyCatalog();
+    info = await resolveCentralVocabulary(info, raw, {title:sourceTitle,key:'public-index:'+sourceTitle,section:sourceTitle,example:sourceText});
+  } catch(error) { console.warn('Central vocabulary lookup failed; local fallback used.',error); }
   const alreadySaved = (state.newWords || []).some(w => w.key === info.key) || (state.learnedWords || []).some(w => w.key === info.key);
-
   let extraHtml = '';
   if (info.type === 'verb' && info.verbData) {
     const v = info.verbData;
-    extraHtml = `
-      <div class="wm-verb-forms">
-        <div><strong>Infinitiv:</strong> ${v.inf}</div>
-        <div><strong>Präteritum:</strong> ${v.praeteritum[2]}</div>
-        <div><strong>Perfekt:</strong> ${v.perfekt[2]}</div>
-      </div>
-    `;
+    extraHtml = `<div class="wm-verb-forms"><div><strong>Infinitiv:</strong> ${v.inf}</div><div><strong>Präteritum:</strong> ${v.praeteritum?.[2] || ''}</div><div><strong>Perfekt:</strong> ${v.perfekt?.[2] || ''}</div></div>`;
+  } else if (info.type === 'noun' && info.nounData) {
+    const n=info.nounData;
+    extraHtml = `<div class="wm-verb-forms"><div><strong>Artikel:</strong> ${n.mask!=='—'?n.mask:n.fem!=='—'?n.fem:n.neut}</div><div><strong>Plural:</strong> ${n.pl||'—'}</div><div><strong>Genitiv:</strong> ${n.gen||'—'}</div></div>`;
   }
-
   const posLabel = info.type === 'verb' ? 'فعل (Verb)' : info.type === 'noun' ? 'اسم (Nomen)' : info.type === 'adj' ? 'صفت (Adjektiv)' : 'واژه';
-
-  popup.innerHTML = `
-    <div class="wm-header">
-      <span class="wm-word">${info.displayFront}</span>
-      <span class="wm-pos">${posLabel}</span>
-    </div>
-    <div>معنی: <strong>${info.fa}</strong></div>
-    ${extraHtml}
-    <div class="wm-actions">
-      <button class="tts-btn" onclick="speakGerman('${info.displayFront.replace(/'/g, "\\'")}')">🔊 تلفظ</button>
-      <button class="glass-new-btn ${alreadySaved ? 'saved' : ''}" id="btnSaveNewWord" onclick="addWordToNewList('${encodeURIComponent(JSON.stringify(info))}')">
-        ${alreadySaved ? '✓ در لیست ذخیره شد' : '✨ جدید'}
-      </button>
-    </div>
-  `;
-
+  popup.innerHTML = `<div class="wm-header"><span class="wm-word">${info.displayFront}</span><span class="wm-pos">${posLabel}</span></div><div>معنی: <strong>${info.fa}</strong></div>${extraHtml}<div class="wm-actions"><button class="tts-btn" onclick="speakGerman('${info.displayFront.replace(/'/g, "\\'")}')">🔊 تلفظ</button><button class="glass-new-btn ${alreadySaved ? 'saved' : ''}" id="btnSaveNewWord" onclick="addWordToNewList('${encodeURIComponent(JSON.stringify(info))}')">${alreadySaved ? '✓ در لیست ذخیره شد' : '✨ جدید'}</button></div>`;
   popup.classList.add('show');
-  const rect = el.getBoundingClientRect();
-  const width = Math.min(285, window.innerWidth - 24);
-  const left = Math.max(12, Math.min(window.innerWidth - width - 12, rect.left + rect.width / 2 - width / 2));
-  let top = rect.bottom + 8;
-  if (top + 165 > window.innerHeight) top = Math.max(8, rect.top - 170);
+  const rect = el.getBoundingClientRect(), width = Math.min(285, window.innerWidth - 24);
   popup.style.width = `${width}px`;
-  popup.style.left = `${left}px`;
+  popup.style.left = `${Math.max(12,Math.min(window.innerWidth-width-12,rect.left+rect.width/2-width/2))}px`;
+  let top=rect.bottom+8;if(top+165>window.innerHeight)top=Math.max(8,rect.top-170);
   popup.style.top = `${top}px`;
-
   speakGerman(raw);
 }
 
-function addWordToNewList(encodedInfo) {
+async function addWordToNewList(encodedInfo) {
   const info = JSON.parse(decodeURIComponent(encodedInfo));
   if (!state.newWords) state.newWords = [];
   if (!state.learnedWords) state.learnedWords = [];
@@ -3565,6 +3679,7 @@ function addWordToNewList(encodedInfo) {
   const exists = state.newWords.some(w => w.key === info.key) || state.learnedWords.some(w => w.key === info.key);
   if (!exists) {
     state.newWords.push(info);
+    if (info.vocabularyId) apiRequest('/vocabulary/progress',{method:'POST',body:{vocabularyId:info.vocabularyId,status:'new'}}).catch(e=>console.warn('Vocabulary progress save failed:',e));
     saveState();
     renderDashboard();
     showToast(`✨ «${info.displayFront}» به بخش کلمات جدید اضافه شد.`);
@@ -3679,6 +3794,7 @@ function markFlashcardLearned() {
   if (!state.learnedWords.some(w => w.key === moved.key)) {
     state.learnedWords.push(moved);
   }
+  if (moved.vocabularyId) apiRequest('/vocabulary/progress',{method:'POST',body:{vocabularyId:moved.vocabularyId,status:'learned'}}).catch(e=>console.warn('Vocabulary learned status save failed:',e));
   state.fcFlipped = false;
   if (state.fcIndex >= state.newWords.length) state.fcIndex = 0;
   saveState();
@@ -5525,6 +5641,7 @@ function recordAnswerResult(stageId, qid, pts, isCorrect, expText, correctAns, r
 
   state.stageAnswers[stageId][qid] = !!isCorrect;
   state.stageUserInputs[stageId][qid] = rawUserAnswer;
+  if (isCorrect) recordVocabularyPracticeFromText(rawUserAnswer || correctAns, true);
   state.totalDone += 1;
   if (!isCorrect) {
     state.totalErrors += 1;
@@ -5880,6 +5997,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   // Restore the existing authenticated session on reload. Do not log out here:
   // users must remain signed in when returning from the grammar notebook.
   await loadState();
+  if (apiAuthenticated) await ensureGermanVocabularyCatalog();
   setTheme(state.theme || 'obsidian');
   setupTheoryHiddenCombo();
   updateLocksUI();
